@@ -9,15 +9,18 @@ and this project uses semantic versioning when releases are created.
 
 ### Added
 
-- **warp 原语第一批：`__shfl_down_sync` / `__ballot_sync`（P6 R4）**：只收 2 条（共 9 条），
-  目的是先把「按实参类型选 intrinsic」这条路验通。`__shfl_down_sync` 提供
-  `int` / `unsigned int` / `float` 三档重载（→ `llvm.nvvm.shfl.sync.down.{i32,f32}`
-  → PTX `shfl.sync.down.b32`）；`__ballot_sync` → `llvm.nvvm.vote.ballot.sync`
-  → PTX `vote.sync.ballot.b32`。真机 e2e：32 lane 归约和精确、ballot 掩码整字比对。
+- **warp 原语九条全部落地（P6 R4）**：`__shfl_sync` / `__shfl_up_sync` /
+  `__shfl_down_sync` / `__shfl_xor_sync`（各 `int`/`unsigned int`/`float` 三档重载）+
+  `__ballot_sync` + `__any_sync` / `__all_sync` + `__syncwarp`（0 参 / 1 参两版本）+
+  `__activemask`。映射到 `llvm.nvvm.shfl.sync.{idx,up,down,bfly}.{i32,f32}`、
+  `llvm.nvvm.vote.{ballot,any,all}.sync`、`llvm.nvvm.bar.warp.sync`、`llvm.nvvm.activemask`。
+  真机 e2e：32 lane 归约和精确、四种 shuffle 形态（反转/前移/异或配对）逐 lane 比对、
+  vote 系掩码与布尔值、`activemask` 全活跃为 0xffffffff。
 
-  **本轮最重要的实测（写进头注释防复发）**：PTX `shfl.sync.*.b32` 的第 4 个操作数是
-  **段掩码（全 warp = 31）**，不是「宽度 32」。传 32 时该位域溢出、段退化成一个 lane，
-  每个 lane 都拿回自己的值（表现为 `sum = v × 2^5`），而 **PTX 形态完全正常** ——
+  **本轮最重要的实测（踩了两次，已写进头注释防复发）**：PTX `shfl.sync.*.b32` 的第 4 个
+  操作数 `c` 是 **clamp**，且**方向随模式而变** —— `.down` / `.idx` / `.bfly` 用**段上界 31**，
+  `.up` 用**段下界 0**。传错不会报错，只会让每个 lane 拿回自己的值
+  （down 传 32 时表现为 `sum = v × 2^5`），而 **PTX 形态完全正常** ——
   这类「形态对、数值错」只有数值断言能抓。
 
   **限制（刻意，不静默）**：不声明 `double` / `long long` 重载（LLVM 19 无 64 位 shfl

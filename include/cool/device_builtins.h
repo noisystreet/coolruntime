@@ -392,19 +392,23 @@ int4 __ldg(const int4* p);
 uint4 __ldg(const uint4* p);
 
 /* ------------------------------------------------------------------ */
-/* warp 原语（P6 R4 第一批：先验 __shfl_down_sync / __ballot_sync 两条）*/
+/* warp 原语（P6 R4）                                         */
 /* ------------------------------------------------------------------ */
 /*
- * 本轮**只收两条**，目的是先把「按实参类型选 intrinsic」这条路验通；其余
- * （__shfl_{idx,up,xor}_sync / __any·all_sync / __syncwarp / __activemask）
- * 按同一套映射补齐即可，见 hacc 的 docs/TODO.md C16。
+ * 九条全部落地（P6 R4）。由 coolicc 映射到 LLVM 19 的 NVVM intrinsic
+ * （S1 spike 实测，见 hacc TODO）：
  *
- * 由 coolicc 映射到 LLVM 19 的 NVVM intrinsic（S1 spike 实测，见 hacc TODO）：
+ *   __shfl_sync      → llvm.nvvm.shfl.sync.idx.{i32,f32}    → shfl.sync.idx.b32
+ *   __shfl_up_sync   → llvm.nvvm.shfl.sync.up.…             → shfl.sync.up.b32
+ *   __shfl_down_sync → llvm.nvvm.shfl.sync.down.…           → shfl.sync.down.b32
+ *   __shfl_xor_sync  → llvm.nvvm.shfl.sync.bfly.…（bfly!）  → shfl.sync.bfly.b32
+ *   __ballot_sync    → llvm.nvvm.vote.ballot.sync           → vote.sync.ballot.b32
+ *   __any_sync       → llvm.nvvm.vote.any.sync              → vote.sync.any.pred
+ *   __all_sync       → llvm.nvvm.vote.all.sync              → vote.sync.all.pred
+ *   __syncwarp       → llvm.nvvm.bar.warp.sync              → bar.warp.sync
+ *   __activemask     → llvm.nvvm.activemask                 → activemask.b32
  *
- *   __shfl_down_sync → llvm.nvvm.shfl.sync.down.{i32,f32}
- *                      → PTX `shfl.sync.down.b32`（f32 也走 b32，位模式搬家）
- *   __ballot_sync    → llvm.nvvm.vote.ballot.sync
- *                      → PTX `vote.sync.ballot.b32`
+ * 注意 f32 的 shuffle 也走 `b32` 指令（按位搬家），不是 `.f32`。
  *
  * **三条硬约束（hacc 侧不设防，违反不报错但结果错）**：
  *   1. `mask` 必须是**当前参与该 warp 的全部 lane**的位掩码。要全 warp 参与就传
@@ -414,8 +418,12 @@ uint4 __ldg(const uint4* p);
  *   3. 只有 warp 内的 lane 能互相 shuffle；**跨 warp 不生效**，也不会报错。
  *
  * **width 参数未支持**：CUDA 的 `__shfl_*_sync` 有 `int width = warpSize` 的第 4 个
- * 参数（把 warp 切成若干子段）。本仓声明**只收 3 个参数**，hacc 内部固定
- * `width = 32`。传第 4 个实参会编不过（arity 不符），不会静默忽略。
+ * 参数（把 warp 切成若干子段）。本仓声明**只收 3 个参数**，hacc 内部固定「整 warp
+ * 一段」。传第 4 个实参会编不过（arity 不符），不会静默忽略。
+ *
+ * **越界行为**：`__shfl_up_sync` 在 `lane - delta < 段首` 时**返回自身的值**，
+ * `__shfl_down_sync` 越界时同样返回自身（都不报错，与 CUDA 一致）。写前缀和 /
+ * 归约时要自己判断 lane 边界。
  *
  * **不支持 double / long long**：LLVM 19 没有对应的 shuffle intrinsic（spike 实测：
  * `llvm.nvvm.shfl.sync.down.i64` 会被当成普通外部函数、生成未定义 call），
@@ -424,12 +432,36 @@ uint4 __ldg(const uint4* p);
  *
  * 声明与其它内建一致：**不带 `__device__` 属性**，否则会被当成用户可定义的设备函数。
  */
+int __shfl_sync(unsigned int mask, int var, int srcLane);
+unsigned int __shfl_sync(unsigned int mask, unsigned int var, int srcLane);
+float __shfl_sync(unsigned int mask, float var, int srcLane);
+
+int __shfl_up_sync(unsigned int mask, int var, unsigned int delta);
+unsigned int __shfl_up_sync(unsigned int mask, unsigned int var, unsigned int delta);
+float __shfl_up_sync(unsigned int mask, float var, unsigned int delta);
+
 int __shfl_down_sync(unsigned int mask, int var, unsigned int delta);
 unsigned int __shfl_down_sync(unsigned int mask, unsigned int var, unsigned int delta);
 float __shfl_down_sync(unsigned int mask, float var, unsigned int delta);
 
+/* laneMask 是异或用的位掩码（CUDA 签名如此，与 delta 语义不同）。 */
+int __shfl_xor_sync(unsigned int mask, int var, int laneMask);
+unsigned int __shfl_xor_sync(unsigned int mask, unsigned int var, int laneMask);
+float __shfl_xor_sync(unsigned int mask, float var, int laneMask);
+
 /* 返回 32 位掩码：第 i 位为 1 表示 lane i 的 predicate 非 0。 */
 unsigned int __ballot_sync(unsigned int mask, int predicate);
+
+/* 返回 int（非 0 表示真）：与 CUDA 一致，不要依赖具体非零值。 */
+int __any_sync(unsigned int mask, int predicate);
+int __all_sync(unsigned int mask, int predicate);
+
+/* 无 mask 版本按「全 warp 参与」处理（mask = 0xffffffff）。 */
+void __syncwarp(void);
+void __syncwarp(unsigned int mask);
+
+/* 当前 warp 中活跃 lane 的位掩码。 */
+unsigned int __activemask(void);
 
 #endif /* __COOLCC__ */
 
