@@ -149,6 +149,14 @@ libdevice `__nv_sinf` 的调用，需链接 `libdevice.10.bc`）
   用例 `test_mem_2d`（width=13 / height=7，非 2 的幂，保证 padding 真非零）。
   **反向验证**：把 `dstPitch` 换成 `width` → 96/229 断言变红，报错点正是按 pitch
   索引的数值行。**未做**：`coolMemcpy3D` 与 `coolPitchedPtr` 形式的 2D 接口（可选）。
+- [x] **R6 设备端 assert —— 已落地（打印通道否决）**：`cool_assert(expr)`（`cool_assert` 宏 +
+  `__cool_assert_fail`）失败即 PTX `trap; exit;`，host 侧 sync 拿到 `coolErrorLaunchFailure`(719)。
+  **拿不到断言消息文本**，但保证「失败即报错、不静默错值」。
+  **`printf` 则明确否决**：实测 `vprintf` 在纯 Driver API 加载 PTX 的路径下是**静默空桩**
+  （`cuModuleLoadData` 成功、kernel 确实执行、sync 无错，但返回 0 且 stdout 无输出；
+  先 `cuCtxSetLimit(PRINTF_FIFO_SIZE, 1MB)` 再调用仍无输出）—— CUDA 的 printf 依赖
+  device runtime，驱动 JIT 只给符号占位。要做得自研输出通道，建议永久 Non-Goal。
+  详见 hacc `docs/TODO.md` C22 与 `build/spike_printf/`。
 - [ ] 其余子项（R4–R9）按 **[runtime-api-plan.md](runtime-api-plan.md)** 分档推进。
       优先级：纯主机侧（设备属性 / 错误码 → 2D·pitch 内存族 → JIT 选项）先做，
       设备侧（warp 原语 / 位操作 / printf·assert / 动态共享内存）一律带 spike 前置、跨仓成对推进。

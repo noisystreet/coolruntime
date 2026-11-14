@@ -154,9 +154,21 @@
 需验证 hacc 的**聚合返回**路径（wmma 是出参 ABI，这里要求值返回 —— **可能是坑，先 spike**）。
 **风险**：中。`make_*` 的值返回聚合如果 hacc 不支持，要退化为「构造后字段赋值」，届时改文档而非硬上。
 
-### R6 设备端 printf / assert（跨仓，成本最高）
+### R6 设备端 printf / assert（**结论：assert 已落地，printf 否决为 Non-Goal**）
 
-**问题**：kernel 内部无法输出、无法断言。当前调试只能靠 `out[]` 回传猜。与本项目
+> **实测结论（详见 hacc 的 `docs/TODO.md` C22 与 `build/spike_printf/`）**
+>
+> - **printf 做不了**：`printf` / `vprintf` 在 PTX 里只是 `.extern .func` + `call.uni`，
+>   而 Driver API 直接加载这种 PTX 时，`cuModuleLoadData` 成功、kernel 确实执行（标记值验证）、
+>   sync 无错，但 **`vprintf` 返回 0 且 stdout 无输出** —— 它是**静默空桩**
+>   （CUDA 的 printf 依赖 device runtime，驱动 JIT 只给符号占位）。
+>   也试过先 `cuCtxSetLimit(PRINTF_FIFO_SIZE, 1MB)`（读回确认生效）再调用，**仍无输出**。
+>   → 要支持只能自研输出通道（设备环形缓冲 + host 读回格式化），等于重造运行时，
+>   **建议永久 Non-Goal**。
+> - **assert 改用 `trap` 落地**：`cool_assert(expr)` 失败即 `trap; exit;`，host 侧 sync
+>   返回 719（`coolErrorLaunchFailure`）。拿不到消息文本，但失败即报错、不静默错值。
+
+**问题**（原始记录保留）：kernel 内部无法输出、无法断言。当前调试只能靠 `out[]` 回传猜。与本项目
 「宁可编不过、不要静默错值」的口径直接相关：**没有 assert，就没有运行期不变量检查**。
 
 **要做**

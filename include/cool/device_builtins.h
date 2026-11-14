@@ -463,6 +463,37 @@ void __syncwarp(unsigned int mask);
 /* 当前 warp 中活跃 lane 的位掩码。 */
 unsigned int __activemask(void);
 
+/* ------------------------------------------------------------------ */
+/* 设备端断言（P6 R6 的一半）                                          */
+/* ------------------------------------------------------------------ */
+/*
+ * `cool_assert(expr)`：设备端断言。失败时让内核**以错误终止**，host 侧在
+ * coolDeviceSynchronize / coolStreamSynchronize 拿到 coolErrorLaunchFailure（719）。
+ *
+ * **为什么不提供标准 `assert`**：CUDA 的 assert 落在 `__assertfail` 外部符号上，
+ * 而实测（hacc 的 build/spike_printf/）在「纯 Driver API + 直接加载 PTX」这条路径下，
+ * `__assertfail` 与 `vprintf` **都是静默空桩** —— 不报错、不输出、返回 0。
+ * 所以这里绕开它们，改用 PTX `trap` 指令：拿不到「断言消息文本」，但能保证
+ * **失败即报错**，不会静默错值（与项目「宁可编不过、不要静默错值」的口径一致）。
+ *
+ * **为什么不叫 `assert`**：用户若 `#include <assert.h>`，重定义标准宏会冲突并
+ * 产生难查的告警。用独立名字，语义明确。
+ *
+ * **代价（使用前须知）**：launch failure 在 CUDA 里是 **context 级、粘性**的错误 ——
+ * 一次断言失败之后，同一 context 内后续的 kernel 启动与同步都会继续失败，
+ * 直到 coolDeviceReset 或新建 context。这与 CUDA 的 assert 行为一致。
+ */
+void __cool_assert_fail(void);
+/* 用 do{}while(0) + if，**不用三目运算符**：hacc 的语言子集不含 `?:`
+ * （实测 `((expr) ? (void)0 : f())` 会报「不支持的运算符」）。
+ * 这个形式在任何语句位置都安全（含 `if (x) cool_assert(y);` 的悬垂 else 场景）。 */
+#define cool_assert(expr)         \
+    do {                          \
+        if (!(expr)) {            \
+            __cool_assert_fail(); \
+        }                         \
+    } while (0)
+
 #endif /* __COOLCC__ */
 
 #endif /* COOL_DEVICE_BUILTINS_H */

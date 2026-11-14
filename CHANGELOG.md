@@ -9,6 +9,21 @@ and this project uses semantic versioning when releases are created.
 
 ### Added
 
+- **设备端断言 `cool_assert(expr)`（P6 R6 的一半）**：宏 + `__cool_assert_fail()`，
+  失败时内核以错误终止，host 侧 sync 拿到 `coolErrorLaunchFailure`(719)。
+  **拿不到断言消息文本**，但保证「失败即报错、不静默错值」。
+
+  **为什么不用标准 `assert` / `__assertfail`**：实测在「纯 Driver API + 直接加载 PTX」的
+  路径下，`__assertfail` 与 `vprintf` **都是静默空桩**（返回 0、不输出、不报错），
+  于是绕开它们改用 PTX `trap`。**为什么不叫 `assert`**：用户 `#include <assert.h>` 时
+  重定义标准宏会冲突。
+
+  **使用代价**：launch failure 是 **context 级粘性**错误 —— 一次断言失败后，同 context 内
+  后续启动与同步都会继续失败，直到 `coolDeviceReset` 或新建 context（与 CUDA 一致）。
+
+  **同轮结论：`printf` 否决为 Non-Goal**（原因同上，要做得自研输出通道 = 重造运行时）。
+  详见 hacc 的 `docs/TODO.md` C22 与 `build/spike_printf/`。
+
 - **warp 原语九条全部落地（P6 R4）**：`__shfl_sync` / `__shfl_up_sync` /
   `__shfl_down_sync` / `__shfl_xor_sync`（各 `int`/`unsigned int`/`float` 三档重载）+
   `__ballot_sync` + `__any_sync` / `__all_sync` + `__syncwarp`（0 参 / 1 参两版本）+
