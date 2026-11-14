@@ -9,6 +9,15 @@ and this project uses semantic versioning when releases are created.
 
 ### Added
 
+- **FP16 标量 `__half` + `__float2half` / `__half2float`**：为 coblas/codnn 的 FP16
+  路线打地基。`__half` 是 16 位 struct（**不是** typedef 到 `unsigned short`）——
+  直接 typedef 会让 `h1 + h2` 静默变成整数加法，比「编不过」危险得多。
+
+  转换映射到 PTX `cvt.rn.f16.f32` / `cvt.f32.f16`（由 hacc 发 `fptrunc`/`fpext`）。
+  内存布局与 CUDA 一致，可直接喂给 wmma 的 load 内建。
+
+  **尚未提供** f16 算术与 `__half2` 打包运算；需要时先转 float 计算。
+
 - **向量构造 `make_*` 与向量类型补全（P6 R5）**：新增 `make_float2/3/4`、`make_int2/3/4`、
   `make_uint3/4` 共 8 条声明，以及 `char2` / `char4` / `uchar4` / `short2` / `ushort2` /
   `longlong2` / `double3` / `long3` 共 8 个向量类型（对齐按 CUDA：2 分量 align 8、

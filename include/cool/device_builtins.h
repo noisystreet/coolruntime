@@ -191,6 +191,25 @@ typedef struct __attribute__((aligned(8))) long3 {
 } long3;
 
 /* ------------------------------------------------------------------ */
+/* FP16 标量（P6 R5 延伸）                                             */
+/* ------------------------------------------------------------------ */
+/*
+ * `__half` 在内存上是 16 位 IEEE-754 binary16 位模式，与 cuBLAS/cuDNN 的
+ * FP16 数据布局一致，可直接喂给 wmma 的 load 内建。
+ *
+ * **为什么用 struct 包一个 unsigned short，而不是 `typedef unsigned short __half`**：
+ * 直接 typedef 会让 `h1 + h2` **静默变成整数加法** —— 编译不报错、结果全错，
+ * 这种坑比「编不过」危险得多。包成 struct 后，任何未显式转换的算术都会编译失败。
+ *
+ * 转换必须显式走 `__float2half` / `__half2float`（→ PTX `cvt.rn.f16.f32` /
+ * `cvt.f32.f16`）。**f16 算术（加乘）与 `__half2` 打包运算尚未提供** ——
+ * 需要时先转成 float 计算。
+ */
+typedef struct __attribute__((aligned(2))) __half {
+    unsigned short x; /* binary16 位模式；用 __half2float 读出数值 */
+} __half;
+
+/* ------------------------------------------------------------------ */
 /* MMA（Tensor Core）wmma fragment（C12；ADR 0008 已批准）              */
 /* ------------------------------------------------------------------ */
 /*
@@ -462,6 +481,22 @@ int4 make_int4(int x, int y, int z, int w);
 
 uint3 make_uint3(unsigned int x, unsigned int y, unsigned int z);
 uint4 make_uint4(unsigned int x, unsigned int y, unsigned int z, unsigned int w);
+
+/* ------------------------------------------------------------------ */
+/* FP16 转换（P6 R5 延伸）                                             */
+/* ------------------------------------------------------------------ */
+/*
+ * `__float2half` → PTX `cvt.rn.f16.f32`；`__half2float` → `cvt.f32.f16`。
+ *
+ * 实现上 hacc 只发 `fptrunc` / `fpext`（`half` 是 LLVM 的原生 16 位浮点），
+ * 不依赖任何 NVVM intrinsic —— 这一点由 spike 实测确认
+ * （材料 `hacc/build/spike_half/f16.ll`，llc 直接给出上面两条指令）。
+ *
+ * 因为 `__half` 是 struct，**没有隐式转换**：`1.0f + h` 这类写法会编译失败，
+ * 必须显式 `__half2float(h)`。这是刻意的，见类型定义处的说明。
+ */
+__half __float2half(float f);
+float __half2float(__half h);
 
 /* ------------------------------------------------------------------ */
 /* warp 原语（P6 R4）                                         */
