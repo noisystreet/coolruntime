@@ -16,8 +16,8 @@ and this project uses semantic versioning when releases are created.
 
   `make_*` 是**聚合值返回**，由 hacc 直接构造（insertelement / insertvalue），不是函数调用。
 
-  **已知限制**：`const float3 v = make_float3(...)` 目前**编不过**（`const` 聚合局部变量
-  不受支持，去掉 `const` 即可）。详见 hacc `docs/TODO.md` C23 与 C16 表。
+  `const float3 v = make_float3(...)` 这类**`const` 聚合局部变量**也能用
+  （hacc C24 已修：根因是 EDG 多插了一个恒等变换运算符，与声明无关）。
 
 - **设备端断言 `cool_assert(expr)`（P6 R6 的一半）**：宏 + `__cool_assert_fail()`，
   失败时内核以错误终止，host 侧 sync 拿到 `coolErrorLaunchFailure`(719)。
