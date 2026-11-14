@@ -9,6 +9,16 @@ and this project uses semantic versioning when releases are created.
 
 ### Added
 
+- **向量构造 `make_*` 与向量类型补全（P6 R5）**：新增 `make_float2/3/4`、`make_int2/3/4`、
+  `make_uint3/4` 共 8 条声明，以及 `char2` / `char4` / `uchar4` / `short2` / `ushort2` /
+  `longlong2` / `double3` / `long3` 共 8 个向量类型（对齐按 CUDA：2 分量 align 8、
+  4 分量 align 16、**3 分量无 padding**）。
+
+  `make_*` 是**聚合值返回**，由 hacc 直接构造（insertelement / insertvalue），不是函数调用。
+
+  **已知限制**：`const float3 v = make_float3(...)` 目前**编不过**（`const` 聚合局部变量
+  不受支持，去掉 `const` 即可）。详见 hacc `docs/TODO.md` C23 与 C16 表。
+
 - **设备端断言 `cool_assert(expr)`（P6 R6 的一半）**：宏 + `__cool_assert_fail()`，
   失败时内核以错误终止，host 侧 sync 拿到 `coolErrorLaunchFailure`(719)。
   **拿不到断言消息文本**，但保证「失败即报错、不静默错值」。

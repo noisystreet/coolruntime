@@ -140,6 +140,56 @@ typedef struct __attribute__((aligned(16))) double4 {
     double w;
 } double4;
 
+/* P6 R5 补全：此前只有 int3/uint3/float2/int2/uint2/double2/float3/float4/int4/uint4/double4。
+ * 对齐按 CUDA：2 分量 align 8、4 分量 align 16、3 分量**无 padding**（sizeof == 3*T，align 4）。
+ * 这些类型在设备端只是 POD 聚合，hacc 按 struct 映射（3 分量不走 LLVM 向量）。 */
+typedef struct __attribute__((aligned(8))) char2 {
+    signed char x;
+    signed char y;
+} char2;
+
+typedef struct __attribute__((aligned(4))) char4 {
+    signed char x;
+    signed char y;
+    signed char z;
+    signed char w;
+} char4;
+
+typedef struct __attribute__((aligned(4))) uchar4 {
+    unsigned char x;
+    unsigned char y;
+    unsigned char z;
+    unsigned char w;
+} uchar4;
+
+typedef struct __attribute__((aligned(4))) short2 {
+    short x;
+    short y;
+} short2;
+
+typedef struct __attribute__((aligned(4))) ushort2 {
+    unsigned short x;
+    unsigned short y;
+} ushort2;
+
+typedef struct __attribute__((aligned(16))) longlong2 {
+    long long x;
+    long long y;
+} longlong2;
+
+/* double3 / long3：与 float3 一样**无 padding**（sizeof == 24，align 8）。 */
+typedef struct __attribute__((aligned(8))) double3 {
+    double x;
+    double y;
+    double z;
+} double3;
+
+typedef struct __attribute__((aligned(8))) long3 {
+    long x;
+    long y;
+    long z;
+} long3;
+
 /* ------------------------------------------------------------------ */
 /* MMA（Tensor Core）wmma fragment（C12；ADR 0008 已批准）              */
 /* ------------------------------------------------------------------ */
@@ -390,6 +440,28 @@ double __ldg(const double* p);
 float4 __ldg(const float4* p);
 int4 __ldg(const int4* p);
 uint4 __ldg(const uint4* p);
+
+/* ------------------------------------------------------------------ */
+/* 向量构造（P6 R5）                                                   */
+/* ------------------------------------------------------------------ */
+/*
+ * 这些是**聚合值返回**（`make_float3` 返回 `float3` 结构体），不是 wmma 那种出参 ABI。
+ * S3 spike 已确认 EDG IL 原样保留 struct 返回值（routine type 就是 `P2 (float,float)`，
+ * 调用节点 type 即 `P2`）—— 所以 hacc 侧只需构造一个聚合值，不需要隐藏参数。
+ *
+ * 由 coolicc 识别名字后发射 insertvalue 链，**不是函数调用**；故不带 `__device__` 属性。
+ * 参数个数与类型必须与声明完全一致，否则 hacc 明确报错（不会静默构造出错误的结构体）。
+ */
+float2 make_float2(float x, float y);
+float3 make_float3(float x, float y, float z);
+float4 make_float4(float x, float y, float z, float w);
+
+int2 make_int2(int x, int y);
+int3 make_int3(int x, int y, int z);
+int4 make_int4(int x, int y, int z, int w);
+
+uint3 make_uint3(unsigned int x, unsigned int y, unsigned int z);
+uint4 make_uint4(unsigned int x, unsigned int y, unsigned int z, unsigned int w);
 
 /* ------------------------------------------------------------------ */
 /* warp 原语（P6 R4）                                         */
