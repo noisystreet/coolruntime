@@ -173,7 +173,7 @@ call 表达式、参数个数是否可静态取到）；PTX 侧需要 `vprintf`�
 之后能读到输出（注意：**输出时机由 FIFO 刷写决定**，测试须允许「sync 后才可见」）。
 **风险**：高。可拆成「printf 只支持 `%d`/`%u`/`%f`/`%s` 的受限子集」降低难度。
 
-### R7 shared memory 配套
+### R7 shared memory 配套（✅ **动态共享内存已在 hacc 侧支持**，见 hacc C21）
 
 **问题**：目前只有**静态** `__shared__`（hacc M3.1：文件级 `addrspace(3)` 全局）。
 动态共享内存（`extern __shared__ float s[]` + 启动时 `sharedMem` 参数）在 hacc 侧
