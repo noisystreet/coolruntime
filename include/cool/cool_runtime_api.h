@@ -134,6 +134,43 @@ coolError_t coolMemsetAsync(void* ptr, int value, size_t count, coolStream_t str
 /* 查询设备内存空闲与总量（字节）。 */
 coolError_t coolMemGetInfo(size_t* freeBytes, size_t* totalBytes);
 
+/*
+ * 2D 内存分配（对应 cudaMallocPitch）：分配 height 行、每行至少 width 字节的设备内存，
+ * *pitch 返回实际行跨度（**字节**，>= width，通常按 256 字节对齐）。
+ *
+ * 为什么要它：一维 coolMalloc 拿不到驱动要求的行对齐，二维拷贝会走最慢路径。
+ * **pitch 只保证 >= width**，调用方必须按 pitch 索引，不能假设 pitch == width
+ * （换算公式见 cool_types.h 里 coolPitchedPtr 的注释）。
+ */
+coolError_t coolMallocPitch(void** devPtr, size_t* pitch, size_t width, size_t height);
+
+/*
+ * 二维拷贝（对应 cudaMemcpy2D）：从 src（行跨度 spitch）拷 height 行、每行 width
+ * 字节到 dst（行跨度 dpitch）。width 与两个 pitch 的单位**都是字节**。
+ *
+ * 每行只拷前 width 字节，行尾 padding 不参与拷贝——所以 width < pitch 是常规用法
+ * （子区域拷贝靠这个表达）。pitch < width 返回 coolErrorInvalidPitchValue
+ * （与 cudart 的 cudaErrorInvalidPitchValue 同义），不做静默截断。
+ * kind 支持 H2D / D2H / D2D / H2H 与 Default（Default 按指针属性逐个推断）。
+ */
+coolError_t coolMemcpy2D(void* dst, size_t dpitch, const void* src, size_t spitch, size_t width,
+                         size_t height, coolMemcpyKind kind);
+
+/* 异步版：语义同 coolMemcpy2D，排入 stream（H2H 无异步入口，内部按同步执行）。 */
+coolError_t coolMemcpy2DAsync(void* dst, size_t dpitch, const void* src, size_t spitch,
+                              size_t width, size_t height, coolMemcpyKind kind,
+                              coolStream_t stream);
+
+/*
+ * 二维填充（对应 cudaMemset2D）：把每行前 width 字节设为 value 的低 8 位，共 height 行，
+ * 行跨度 pitch 字节。
+ */
+coolError_t coolMemset2D(void* devPtr, size_t pitch, int value, size_t width, size_t height);
+
+/* 异步版：语义同 coolMemset2D，排入 stream。 */
+coolError_t coolMemset2DAsync(void* devPtr, size_t pitch, int value, size_t width, size_t height,
+                              coolStream_t stream);
+
 /* 分配页锁定（pinned）主机内存。 */
 coolError_t coolMallocHost(void** ptr, size_t size);
 

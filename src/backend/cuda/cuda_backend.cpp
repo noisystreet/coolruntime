@@ -346,6 +346,159 @@ coolError_t cudaMemsetAsync(void* ptr, int value, size_t count, coolStream_t str
                                          reinterpret_cast<CUstream>(stream)));
 }
 
+/*
+ * P6 R3：2D / pitch 内存族。
+ *
+ * pitch 一律按**字节**处理（cudart 语义），不做元素数换算——元素宽度只有调用方知道。
+ */
+
+/* 指针是否指向设备内存；用于 coolMemcpyDefault 在 2D 场景下逐个推断方向。 */
+bool isDeviceMemory(const void* p) {
+    CUmemorytype type = CU_MEMORYTYPE_HOST;
+    const CUresult rc = cuPointerGetAttribute(&type, CU_POINTER_ATTRIBUTE_MEMORY_TYPE,
+                                              reinterpret_cast<CUdeviceptr>(p));
+    return rc == CUDA_SUCCESS && type == CU_MEMORYTYPE_DEVICE;
+}
+
+/* Default 归一化成具体方向：cuMemcpy2D 要求显式 memory type，没有一维那种自动推断。 */
+coolMemcpyKind resolveMemcpy2DKind(const void* dst, const void* src, coolMemcpyKind kind) {
+    if (kind != coolMemcpyDefault) {
+        return kind;
+    }
+    const bool srcDevice = isDeviceMemory(src);
+    const bool dstDevice = isDeviceMemory(dst);
+    if (srcDevice && dstDevice) {
+        return coolMemcpyDeviceToDevice;
+    }
+    if (srcDevice) {
+        return coolMemcpyDeviceToHost;
+    }
+    if (dstDevice) {
+        return coolMemcpyHostToDevice;
+    }
+    return coolMemcpyHostToHost;
+}
+
+/* H2H 的 2D 拷贝：驱动无对应入口，逐行 memcpy（与一维 H2H 走 std::memcpy 同口径）。 */
+CUresult hostToHost2D(void* dst, size_t dpitch, const void* src, size_t spitch, size_t width,
+                      size_t height) {
+    for (size_t row = 0; row < height; ++row) {
+        std::memcpy(static_cast<unsigned char*>(dst) + row * dpitch,
+                    static_cast<const unsigned char*>(src) + row * spitch, width);
+    }
+    return CUDA_SUCCESS;
+}
+
+CUresult memcpy2DImpl(void* dst, size_t dpitch, const void* src, size_t spitch, size_t width,
+                      size_t height, coolMemcpyKind kind, CUstream stream) {
+    const coolMemcpyKind dir = resolveMemcpy2DKind(dst, src, kind);
+    if (dir == coolMemcpyHostToHost) {
+        return hostToHost2D(dst, dpitch, src, spitch, width, height);
+    }
+    if (dir == coolMemcpyDefault) {
+        return CUDA_ERROR_INVALID_VALUE;
+    }
+
+    CUDA_MEMCPY2D copy{};
+    copy.dstPitch = dpitch;
+    copy.srcPitch = spitch;
+    copy.WidthInBytes = width;
+    copy.Height = height;
+
+    /* 目标端：D2D / H2D 是设备，D2H 是主机。 */
+    const bool dstIsDevice = (dir == coolMemcpyDeviceToDevice || dir == coolMemcpyHostToDevice);
+    copy.dstMemoryType = dstIsDevice ? CU_MEMORYTYPE_DEVICE : CU_MEMORYTYPE_HOST;
+    if (dstIsDevice) {
+        copy.dstDevice = reinterpret_cast<CUdeviceptr>(dst);
+    } else {
+        copy.dstHost = dst;
+    }
+
+    /* 源端：D2D / D2H 是设备，H2D 是主机。 */
+    const bool srcIsDevice = (dir == coolMemcpyDeviceToDevice || dir == coolMemcpyDeviceToHost);
+    copy.srcMemoryType = srcIsDevice ? CU_MEMORYTYPE_DEVICE : CU_MEMORYTYPE_HOST;
+    if (srcIsDevice) {
+        copy.srcDevice = reinterpret_cast<CUdeviceptr>(src);
+    } else {
+        copy.srcHost = src;
+    }
+
+    return stream != nullptr ? cuMemcpy2DAsync(&copy, stream) : cuMemcpy2D(&copy);
+}
+
+coolError_t cudaMallocPitch(void** devPtr, size_t* pitchOut, size_t width, size_t height) {
+    if (devPtr == nullptr || pitchOut == nullptr || width == 0 || height == 0) {
+        return coolErrorInvalidValue;
+    }
+    *devPtr = nullptr;
+    const coolError_t err = ensureContext();
+    if (err != coolSuccess) {
+        return err;
+    }
+
+    CUdeviceptr devicePtr = 0;
+    size_t pitchBytes = 0;
+    /* ElementSizeBytes = 4：与 cudart 相同，决定返回 pitch 的最小对齐粒度。 */
+    const CUresult res = cuMemAllocPitch(&devicePtr, &pitchBytes, width, height, 4);
+    if (res != CUDA_SUCCESS) {
+        return resultToError(res);
+    }
+    /*
+     * 必须登记到分配注册表，否则 coolFree 会以「未知指针」拒绝释放（见 cudaFree）。
+     * 记录 size 取 pitch*height：这是本缓冲实际占用量的下界，注册表只用它做记录。
+     */
+    allocations().addDevice(static_cast<std::uintptr_t>(devicePtr), pitchBytes * height);
+    *devPtr = reinterpret_cast<void*>(devicePtr);
+    *pitchOut = pitchBytes;
+    return coolSuccess;
+}
+
+coolError_t cudaMemcpy2D(void* dst, size_t dpitch, const void* src, size_t spitch, size_t width,
+                         size_t height, coolMemcpyKind kind) {
+    const coolError_t err = ensureContext();
+    if (err != coolSuccess) {
+        return err;
+    }
+    return resultToError(memcpy2DImpl(dst, dpitch, src, spitch, width, height, kind, nullptr));
+}
+
+coolError_t cudaMemcpy2DAsync(void* dst, size_t dpitch, const void* src, size_t spitch,
+                              size_t width, size_t height, coolMemcpyKind kind,
+                              coolStream_t stream) {
+    const coolError_t err = ensureContext();
+    if (err != coolSuccess) {
+        return err;
+    }
+    if (stream != nullptr && !handles().hasStream(handleAddr(stream))) {
+        return coolErrorInvalidValue;
+    }
+    return resultToError(memcpy2DImpl(dst, dpitch, src, spitch, width, height, kind,
+                                      reinterpret_cast<CUstream>(stream)));
+}
+
+coolError_t cudaMemset2D(void* ptr, size_t pitch, int value, size_t width, size_t height) {
+    const coolError_t err = ensureContext();
+    if (err != coolSuccess) {
+        return err;
+    }
+    return resultToError(cuMemsetD2D8(reinterpret_cast<CUdeviceptr>(ptr), pitch,
+                                      static_cast<unsigned char>(value & 0xFF), width, height));
+}
+
+coolError_t cudaMemset2DAsync(void* ptr, size_t pitch, int value, size_t width, size_t height,
+                              coolStream_t stream) {
+    const coolError_t err = ensureContext();
+    if (err != coolSuccess) {
+        return err;
+    }
+    if (stream != nullptr && !handles().hasStream(handleAddr(stream))) {
+        return coolErrorInvalidValue;
+    }
+    return resultToError(cuMemsetD2D8Async(reinterpret_cast<CUdeviceptr>(ptr), pitch,
+                                           static_cast<unsigned char>(value & 0xFF), width, height,
+                                           reinterpret_cast<CUstream>(stream)));
+}
+
 coolError_t cudaMemHostRegister(void* ptr, size_t size, unsigned flags) {
     if (ptr == nullptr || size == 0) {
         return coolErrorInvalidValue;
@@ -987,6 +1140,11 @@ const coolBackend* cudaBackend() {
         cudaMemsetAsync,                               /* memsetAsync */
         cudaMemHostRegister,                           /* memHostRegister */
         cudaMemHostUnregister,                         /* memHostUnregister */
+        cudaMallocPitch,                               /* mallocPitch */
+        cudaMemcpy2D,                                  /* memcpy2D */
+        cudaMemcpy2DAsync,                             /* memcpy2DAsync */
+        cudaMemset2D,                                  /* memset2D */
+        cudaMemset2DAsync,                             /* memset2DAsync */
         cudaStreamCreate,                              /* streamCreate */
         cudaStreamDestroy,                             /* streamDestroy */
         cudaStreamSynchronize,                         /* streamSynchronize */

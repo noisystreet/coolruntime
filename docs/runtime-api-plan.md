@@ -95,7 +95,7 @@
 错误码数值与 cudart 对齐（可对照 `driver_types.h`，属公开常量，不涉版权）。
 **风险**：低。注意**不要把 ABI 现有数值改掉**（只增不改）。
 
-### R3 2D / pitch 内存族（**收益最大，成本也最大**）
+### R3 2D / pitch 内存族（✅ **已完成**）
 
 **问题**：现在只有一维拷贝。图像、矩阵、带行 padding 的缓冲**完全写不了**。这是「只能跑一维数组程序」的根因。
 
@@ -229,16 +229,20 @@ waitValue32 需一个 kernel 侧写标志 + host 侧等待的 e2e。
 
 ---
 
-## 5. 开工前必须做的 spike（三个，都不长）
+## 5. 开工前必须做的 spike —— ✅ **三个均已完成（2026-11-14）**
 
-| # | 主题 | 要回答的问题 | 不做完的后果 |
+| # | 主题 | 要回答的问题 | 结论 |
 | --- | --- | --- | --- |
-| S1 | **warp intrinsic 形态** | `llvm.nvvm.shfl.sync.*` 在 LLVM 19 的准确名字与 i32/f32 变体；`mask` 是否显式操作数 | R4 的声明怎么写、hacc 怎么分派都无从下手 |
-| S2 | **`extern __shared__` 的 IL 形态** | EDG 里 extern 数组变量的长度/对齐如何表达；hacc 能否生成 `addrspace(3)` extern 全局 | R7 可能整项不可做 |
-| S3 | **可变参调用与聚合返回值** | EDG IL 是否保留 varargs 实参；hacc 能否翻译聚合（struct）值返回 | R6 可能与 Non-Goal 无异；R5 的 `make_*` 要改设计 |
+| S1 | **warp intrinsic 形态** | `llvm.nvvm.shfl.sync.*` 的准确名与 i32/f32 变体；`mask` 是否显式操作数 | ✅ 真名 `llvm.nvvm.shfl.sync.{idx,up,down,bfly}.{i32,f32}`（**bfly，不是 xor**），4 参数且 `mask` **是**显式操作数（3 参数版被 llc 拒）；PTX 落 `shfl.sync.<mode>.b32`。**`i64`/`f64` 无 intrinsic**（CUDA 实现是拆两个 b32）。另：`vote.*` / `activemask` 的真名**不带 `.b32`**——写错不报错，而是静默生成 `.extern .func` 外部调用。→ **R4 可做** |
+| S2 | **`extern __shared__` 的 IL 形态** | EDG 里 extern 数组的长度/对齐如何表达 | ✅ `tk_array` + `incomplete: TRUE` + `number_of_elements: 0` + `sc_extern`，并带 `cool_shared` 属性——与静态 `__shared__` **可判别**。→ **R7 可做**，不是「可能整项不可做」 |
+| S3 | **可变参调用与聚合返回值** | IL 是否保留 varargs 实参；能否翻译 struct 值返回 | ✅ 两者都成立：routine `type` 保留 `P2 (float, float)` 与 `int (const char *, ...)`，`eok_call` 的 `operands` 指向被调用者、实参挂其 `next` 链（实测 `printf → "n=%d\n" → n`）。→ **R6 不必降级为 Non-Goal**，R5 的 `make_*` 也不必改设计 |
 
-三个 spike 都是**小探针 + 一次 IL/PTX 对照**，各自半天量级；结论写回本文 §5 与
-[edg-il-reference 对应章节](../../hacc/docs/edg-il-reference.md)（hacc 侧）。
+三条的共同教训：**S1 的第一版探针误判为全绿**（grep 命中的是 `.extern .func` 里的函数名）。
+spike 自己也要形态判据，不能只看退出码。
+
+材料在 `hacc/build/spike_*`（不入库）；IL 侧细节写回
+[hacc edg-il-reference §5.7 / §5.8](../../hacc/docs/edg-il-reference.md)。
+**开工前已无剩余阻塞项。**
 
 ---
 

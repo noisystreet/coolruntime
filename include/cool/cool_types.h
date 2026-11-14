@@ -226,6 +226,34 @@ typedef struct coolFuncAttributes {
     int constSizeBytes;     /* 用户常量区字节数 */
 } coolFuncAttributes;
 
+/*
+ * 2D / pitch 内存族（P6 R3），对应 cudart 的 cudaExtent / cudaPos / cudaPitchedPtr。
+ *
+ * **pitch 单位一律是字节**（与 cudart 一致）：一行在内存里的实际跨度，通常 > width，
+ * 因为尾部含 padding。按元素索引必须自己换算：
+ *     row = idx / width;  col = idx % width;  data[row * (pitch / sizeof(T)) + col]
+ * 直接拿 width 当 stride，在 pitch > width*sizeof(T) 时会**静默取错行**——
+ * 这正是本族接口唯一的实质陷阱。
+ */
+typedef struct coolExtent {
+    size_t width;  /* 每行字节数（与 cudaExtent 一致：width 按字节计） */
+    size_t height; /* 行数 */
+    size_t depth;  /* 层数 */
+} coolExtent;
+
+typedef struct coolPos {
+    size_t x; /* 行内字节偏移 */
+    size_t y; /* 行偏移 */
+    size_t z; /* 层偏移 */
+} coolPos;
+
+typedef struct coolPitchedPtr {
+    void* ptr;    /* 设备指针 */
+    size_t pitch; /* 每行字节数（含 padding） */
+    size_t xsize; /* 每行逻辑字节数 */
+    size_t ysize; /* 行数 */
+} coolPitchedPtr;
+
 #ifdef __cplusplus
 }
 #endif

@@ -132,3 +132,87 @@ extern "C" coolError_t coolGetSymbolSize(size_t* size, const void* symbol) {
     COOL_API_GUARD(backend->getSymbolSize(size, symbol));
     return coolSuccess;
 }
+
+/*
+ * P6 R3：2D / pitch 内存族。
+ *
+ * A 层只做「参数形态校验 + 转发」，pitch 语义（字节、>= width）在这里统一把关，
+ * 这样后端不必重复校验，且错误码与 cudart 同名（coolErrorInvalidPitchValue）。
+ */
+extern "C" coolError_t coolMallocPitch(void** devPtr, size_t* pitch, size_t width, size_t height) {
+    if (devPtr == nullptr || pitch == nullptr || width == 0 || height == 0) {
+        COOL_API_RETURN(coolErrorInvalidValue);
+    }
+    COOL_API_ENTER(mallocPitch);
+    COOL_API_GUARD(backend->mallocPitch(devPtr, pitch, width, height));
+    return coolSuccess;
+}
+
+/* width/height/pitch 的非法组合统一在这里判，后端可假定入参已合法。 */
+static coolError_t validate2D(size_t dpitch, size_t spitch, size_t width, size_t height) {
+    if (width == 0 || height == 0) {
+        return coolErrorInvalidValue;
+    }
+    /* pitch < width 意味着「一行装不下一行」—— cudart 用专门的错误码，不要静默截断。 */
+    if (dpitch < width || spitch < width) {
+        return coolErrorInvalidPitchValue;
+    }
+    return coolSuccess;
+}
+
+extern "C" coolError_t coolMemcpy2D(void* dst, size_t dpitch, const void* src, size_t spitch,
+                                    size_t width, size_t height, coolMemcpyKind kind) {
+    if (dst == nullptr || src == nullptr) {
+        COOL_API_RETURN(coolErrorInvalidValue);
+    }
+    const coolError_t shape = validate2D(dpitch, spitch, width, height);
+    if (shape != coolSuccess) {
+        COOL_API_RETURN(shape);
+    }
+    COOL_API_ENTER(memcpy2D);
+    COOL_API_GUARD(backend->memcpy2D(dst, dpitch, src, spitch, width, height, kind));
+    return coolSuccess;
+}
+
+extern "C" coolError_t coolMemcpy2DAsync(void* dst, size_t dpitch, const void* src, size_t spitch,
+                                         size_t width, size_t height, coolMemcpyKind kind,
+                                         coolStream_t stream) {
+    if (dst == nullptr || src == nullptr) {
+        COOL_API_RETURN(coolErrorInvalidValue);
+    }
+    const coolError_t shape = validate2D(dpitch, spitch, width, height);
+    if (shape != coolSuccess) {
+        COOL_API_RETURN(shape);
+    }
+    COOL_API_ENTER(memcpy2DAsync);
+    COOL_API_GUARD(backend->memcpy2DAsync(dst, dpitch, src, spitch, width, height, kind, stream));
+    return coolSuccess;
+}
+
+extern "C" coolError_t coolMemset2D(void* devPtr, size_t pitch, int value, size_t width,
+                                    size_t height) {
+    if (devPtr == nullptr) {
+        COOL_API_RETURN(coolErrorInvalidValue);
+    }
+    const coolError_t shape = validate2D(pitch, pitch, width, height);
+    if (shape != coolSuccess) {
+        COOL_API_RETURN(shape);
+    }
+    COOL_API_ENTER(memset2D);
+    COOL_API_GUARD(backend->memset2D(devPtr, pitch, value, width, height));
+    return coolSuccess;
+}
+
+extern "C" coolError_t coolMemset2DAsync(void* devPtr, size_t pitch, int value, size_t width,
+                                         size_t height, coolStream_t stream) {
+    if (devPtr == nullptr) {
+        COOL_API_RETURN(coolErrorInvalidValue);
+    }
+    const coolError_t shape = validate2D(pitch, pitch, width, height);
+    if (shape != coolSuccess) {
+        COOL_API_RETURN(shape);
+    }
+    COOL_API_ENTER(memset2DAsync);
+    COOL_API_GUARD(backend->memset2DAsync(devPtr, pitch, value, width, height, stream));
+    return coolSuccess;
+}

@@ -60,6 +60,15 @@ typedef struct coolBackend {
     /* P5.4：把既有主机内存注册为页锁定。 */
     coolError_t (*memHostRegister)(void* p, size_t size, unsigned flags);
     coolError_t (*memHostUnregister)(void* p);
+    /* P6 R3：2D / pitch 内存族。pitch 与 width 的单位都是字节。 */
+    coolError_t (*mallocPitch)(void** p, size_t* pitch, size_t width, size_t height);
+    coolError_t (*memcpy2D)(void* dst, size_t dpitch, const void* src, size_t spitch, size_t width,
+                            size_t height, coolMemcpyKind kind);
+    coolError_t (*memcpy2DAsync)(void* dst, size_t dpitch, const void* src, size_t spitch,
+                                 size_t width, size_t height, coolMemcpyKind kind, coolStream_t s);
+    coolError_t (*memset2D)(void* p, size_t pitch, int value, size_t width, size_t height);
+    coolError_t (*memset2DAsync)(void* p, size_t pitch, int value, size_t width, size_t height,
+                                 coolStream_t s);
 
     /* 流 */
     coolError_t (*streamCreate)(coolStream_t* s, unsigned flags, int priority);

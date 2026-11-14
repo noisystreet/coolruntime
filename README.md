@@ -45,6 +45,7 @@ B 层：后端抽象层 BAL (src/backend/cool_backend.h)
 | 错误处理 | `coolGetErrorString` / `coolGetErrorName` / `coolGetLastError` / `coolPeekAtLastError` |
 | 设备管理 | `coolGetDeviceCount` / `coolSetDevice` / `coolGetDevice` / `coolGetDeviceProperties` / **`coolDeviceGetAttribute`** / `coolDeviceSynchronize` / `coolDeviceReset` / `coolDeviceGetStreamPriorityRange` |
 | 内存管理 | `coolMalloc` / `coolFree` / `coolMemcpy` / `coolMemset` / `coolMemGetInfo` / `coolMallocHost` / `coolFreeHost` |
+| 2D / pitch 内存 | `coolMallocPitch` / `coolMemcpy2D` / `coolMemcpy2DAsync` / `coolMemset2D` / `coolMemset2DAsync`（**pitch 与 width 单位都是字节**；类型 `coolExtent` / `coolPos` / `coolPitchedPtr`） |
 | 异步与页锁定 | `coolMemcpyAsync` / `coolMemsetAsync` / `coolHostRegister` / `coolHostUnregister` |
 | 流管理 | `coolStreamCreate` / `coolStreamCreateWithFlags` / `coolStreamCreateWithPriority` / `coolStreamDestroy` / `coolStreamSynchronize` / `coolStreamQuery` / `coolStreamWaitEvent` / `coolStreamGetPriority` / `coolStreamGetFlags` |
 | 事件管理 | `coolEventCreate` / `coolEventCreateWithFlags` / `coolEventDestroy` / `coolEventRecord` / `coolEventSynchronize` / `coolEventQuery` / `coolEventElapsedTime` |

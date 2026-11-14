@@ -69,8 +69,15 @@ libdevice `__nv_sinf` 的调用，需链接 `libdevice.10.bc`）
 > **前置已解除**：hacc 的位运算符（`<<` `>>` `&` `|` `^` `~`）已在 hacc TODO B9 补完，
 > warp 代码的典型写法（`threadIdx.x & 0x1F`、`srcLane ^ 1`）现在能正常编译。
 
-- [ ] 先 spike：最小 `.cu`（仅 `__shfl_down_sync`）跑通 EDG IL → LLVM → PTX，确认 intrinsic
-      名与重载形态（`i32`/`f32`/`b32` 变体），再批量铺。
+- [x] **先 spike（S1，2026-11-14 完成）**：结论已回填
+      [runtime-api-plan.md](runtime-api-plan.md) §5。要点：真名是
+      `llvm.nvvm.shfl.sync.{idx,up,down,bfly}.{i32,f32}`（**bfly 不是 xor**），
+      4 参数且 `mask` 为**显式操作数**；`vote.*` / `activemask` 的真名**不带 `.b32`**
+      （写错不报错，会静默变成外部函数调用）；**`i64`/`f64` 无 intrinsic**，
+      CUDA 对 `long long`/`double` 的 shuffle 是拆两个 b32 实现的。
+      另确认 PTX 侧真落 `shfl.sync.<mode>.b32` / `vote.sync.ballot.b32` /
+      `vote.sync.{any,all}.pred` / `bar.warp.sync` / `activemask.b32`。
+      → **可以按此批量铺**，声明侧按 `i32`/`f32` 两档重载即可（double 需拆）。
 - [ ] `__shfl_sync`（idx / up / down / xor）、`__ballot_sync`、`__any_sync`、`__all_sync`
 - [ ] `__syncwarp`、`__activemask`
 
@@ -116,7 +123,7 @@ libdevice `__nv_sinf` 的调用，需链接 `libdevice.10.bc`）
       由后端循环调用 `cuFuncGetAttribute` 填充。
       与 cudart 的差异：不含 `binaryVersion` / `cacheModeCA` / cluster 字段，字段只增不改。
 
-### B.3 接口补齐规划（P6）—— R1 / R2 已完成，其余未开工
+### B.3 接口补齐规划（P6）—— R1 / R2 / R3 已完成，其余未开工
 
 - [x] **R1 设备属性 + R2 错误码** —— `coolDeviceGetAttribute` + `coolDeviceProp` 追加 10 个字段；
   `coolError_t` 11 → 31 项（`NO_DEVICE` 与内核执行期错误各自有了专码）。
@@ -124,7 +131,19 @@ libdevice `__nv_sinf` 的调用，需链接 `libdevice.10.bc`）
   **遗留决策项**：3 处历史数值与 cudart 不同（`InvalidDevice` 10 vs 101、
   `MemoryAllocation` 3 vs `InitializationError`、`HostMemory*` 711/712 vs 712/713），
   本轮刻意未改（改即破坏 ABI），现状由 `cool_types.h` 注释与 `test_error` 锚点锁住。
-- [ ] 其余子项（R3–R9）按 **[runtime-api-plan.md](runtime-api-plan.md)** 分档推进。
+- [x] **R3 2D / pitch 内存族** —— 新增 `coolMallocPitch` / `coolMemcpy2D` /
+  `coolMemcpy2DAsync` / `coolMemset2D` / `coolMemset2DAsync`，公开类型
+  `coolExtent` / `coolPos` / `coolPitchedPtr`（`cool_types.h`，C 兼容）。
+  后端映射 `cuMemAllocPitch` + `CUDA_MEMCPY2D` + `cuMemsetD2D8`。
+  **四个要点**：① pitch 与 width 的单位**都是字节**；② `pitch < width` 返回
+  `coolErrorInvalidPitchValue`，不静默截断；③ `coolMemcpyDefault` 在 2D 下按
+  `cuPointerGetAttribute(MEMORY_TYPE)` 逐个推断方向（`cuMemcpy2D` 要显式 memory type，
+  没有一维那样的自动推断）；④ `coolMallocPitch` 的指针**必须登记进分配注册表**，
+  否则 `coolFree` 会以「未知指针」拒绝（`cudaFree` 只认注册过的地址）。
+  用例 `test_mem_2d`（width=13 / height=7，非 2 的幂，保证 padding 真非零）。
+  **反向验证**：把 `dstPitch` 换成 `width` → 96/229 断言变红，报错点正是按 pitch
+  索引的数值行。**未做**：`coolMemcpy3D` 与 `coolPitchedPtr` 形式的 2D 接口（可选）。
+- [ ] 其余子项（R4–R9）按 **[runtime-api-plan.md](runtime-api-plan.md)** 分档推进。
       优先级：纯主机侧（设备属性 / 错误码 → 2D·pitch 内存族 → JIT 选项）先做，
       设备侧（warp 原语 / 位操作 / printf·assert / 动态共享内存）一律带 spike 前置、跨仓成对推进。
       **三个开工前置 spike**：warp intrinsic 形态、`extern __shared__` 的 IL 形态、可变参调用与聚合返回值。
