@@ -395,9 +395,6 @@ CUresult memcpy2DImpl(void* dst, size_t dpitch, const void* src, size_t spitch, 
     if (dir == coolMemcpyHostToHost) {
         return hostToHost2D(dst, dpitch, src, spitch, width, height);
     }
-    if (dir == coolMemcpyDefault) {
-        return CUDA_ERROR_INVALID_VALUE;
-    }
 
     CUDA_MEMCPY2D copy{};
     copy.dstPitch = dpitch;
@@ -438,7 +435,8 @@ coolError_t cudaMallocPitch(void** devPtr, size_t* pitchOut, size_t width, size_
 
     CUdeviceptr devicePtr = 0;
     size_t pitchBytes = 0;
-    /* ElementSizeBytes = 4：与 cudart 相同，决定返回 pitch 的最小对齐粒度。 */
+    /* ElementSizeBytes = 4：只保证返回的 pitch 至少 4 字节对齐。
+     * （**未与 cudart 的实际取值核对**，别把「与 cudart 相同」当成事实引用。） */
     const CUresult res = cuMemAllocPitch(&devicePtr, &pitchBytes, width, height, 4);
     if (res != CUDA_SUCCESS) {
         return resultToError(res);

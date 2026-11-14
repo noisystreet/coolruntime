@@ -17,16 +17,20 @@ and this project uses semantic versioning when releases are created.
 
   **语义与陷阱**：① `pitch` 与 `width` 的单位**都是字节**，且 `pitch` 只保证
   `>= width`（通常按 256B 对齐），调用方必须按 pitch 索引，拿 `width` 当 stride 会
-  静默取错行；② `pitch < width` 返回 `coolErrorInvalidPitchValue`（新增专码），不静默截断；
-  ③ `coolMemcpyDefault` 在 2D 下走 `cuPointerGetAttribute(MEMORY_TYPE)` 逐个推断方向
+  静默取错行；② `pitch < width` 返回 `coolErrorInvalidPitchValue`（**复用 P6 R2 已有的码**，
+  不是本轮新增），不静默截断；③ 非法 `kind` 返回 `coolErrorInvalidMemcpyDirection`，
+  不让它落到后端再变成笼统的 `InvalidValue`；
+  ④ `coolMemcpyDefault` 在 2D 下走 `cuPointerGetAttribute(MEMORY_TYPE)` 逐个推断方向
   —— `cuMemcpy2D` 要求显式 memory type，没有一维 `cuMemcpy` 那种自动推断；
-  ④ `coolMallocPitch` 返回的指针**必须登记进分配注册表**，否则 `coolFree` 会以
+  ⑤ `coolMallocPitch` 返回的指针**必须登记进分配注册表**，否则 `coolFree` 会以
   「未知指针」拒绝（`cudaFree` 只认注册过的地址）——这一点在实现里补了注册，并由
   用例末尾的释放断言锁住。**未做**：`coolMemcpy3D` 与 `coolPitchedPtr` 形式的 2D 接口。
 
-  用例 `test_mem_2d`（width=13 / height=7，非 2 的幂，保证 padding 真非零）；
-  **反向验证**做过：把 `CUDA_MEMCPY2D::dstPitch` 换成 `width` → 96/229 断言变红，
-  报错点正是按 pitch 索引的数值行，回滚后全绿。
+  用例 `test_mem_2d`（width=13 / height=7，非 2 的幂，保证 padding 真非零），覆盖
+  H2D/D2H 往返、**src/dst 跨度不同（紧凑 → padded）**、H2H、Default 推断、异步 + 流、
+  `memset2D` 的 padding 边界，以及 `memset2DAsync` 的**实际效果回读**。
+  **反向验证**做过两次：把 `dstPitch` 换成 `width` → 96/229 断言变红；把 `srcPitch`
+  写成 `dpitch` → 只有新增的「跨度不同」段能抓住（正是发现盲区后补的用例）。
 
 - **块级归约栅栏声明：`__syncthreads_count` / `__syncthreads_and` / `__syncthreads_or`（P6 R7）**：
   「`__syncthreads()` + 对谓词的块内归约」一次完成，由 hacc 映射到 PTX `bar.red.{popc,and,or}`。

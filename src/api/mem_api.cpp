@@ -160,6 +160,23 @@ static coolError_t validate2D(size_t dpitch, size_t spitch, size_t width, size_t
     return coolSuccess;
 }
 
+/*
+ * kind 必须落在已知取值内。非法值在这里拦下给专码——否则它会一路落到后端，
+ * 被当成「两端都是主机」处理，最终只得到一个笼统的 InvalidValue，排查时会误以为是地址问题。
+ */
+static bool isValidMemcpyKind(coolMemcpyKind kind) {
+    switch (kind) {
+        case coolMemcpyHostToHost:
+        case coolMemcpyHostToDevice:
+        case coolMemcpyDeviceToHost:
+        case coolMemcpyDeviceToDevice:
+        case coolMemcpyDefault:
+            return true;
+        default:
+            return false;
+    }
+}
+
 extern "C" coolError_t coolMemcpy2D(void* dst, size_t dpitch, const void* src, size_t spitch,
                                     size_t width, size_t height, coolMemcpyKind kind) {
     if (dst == nullptr || src == nullptr) {
@@ -168,6 +185,9 @@ extern "C" coolError_t coolMemcpy2D(void* dst, size_t dpitch, const void* src, s
     const coolError_t shape = validate2D(dpitch, spitch, width, height);
     if (shape != coolSuccess) {
         COOL_API_RETURN(shape);
+    }
+    if (!isValidMemcpyKind(kind)) {
+        COOL_API_RETURN(coolErrorInvalidMemcpyDirection);
     }
     COOL_API_ENTER(memcpy2D);
     COOL_API_GUARD(backend->memcpy2D(dst, dpitch, src, spitch, width, height, kind));
@@ -183,6 +203,9 @@ extern "C" coolError_t coolMemcpy2DAsync(void* dst, size_t dpitch, const void* s
     const coolError_t shape = validate2D(dpitch, spitch, width, height);
     if (shape != coolSuccess) {
         COOL_API_RETURN(shape);
+    }
+    if (!isValidMemcpyKind(kind)) {
+        COOL_API_RETURN(coolErrorInvalidMemcpyDirection);
     }
     COOL_API_ENTER(memcpy2DAsync);
     COOL_API_GUARD(backend->memcpy2DAsync(dst, dpitch, src, spitch, width, height, kind, stream));
