@@ -78,8 +78,14 @@ libdevice `__nv_sinf` 的调用，需链接 `libdevice.10.bc`）
       另确认 PTX 侧真落 `shfl.sync.<mode>.b32` / `vote.sync.ballot.b32` /
       `vote.sync.{any,all}.pred` / `bar.warp.sync` / `activemask.b32`。
       → **可以按此批量铺**，声明侧按 `i32`/`f32` 两档重载即可（double 需拆）。
-- [ ] `__shfl_sync`（idx / up / down / xor）、`__ballot_sync`、`__any_sync`、`__all_sync`
-- [ ] `__syncwarp`、`__activemask`
+- [x] **第一批（2/9）**：`__shfl_down_sync`（`int` / `unsigned int` / `float` 三档重载）
+      + `__ballot_sync` —— 随 hacc **C19** 落地，真机 e2e 验证（`warpShfl OK`）。
+      **关键实测**：PTX `shfl.sync.down.b32` 的第 4 个操作数是**段掩码 31**，不是「宽度 32」——
+      传 32 时每个 lane 都拿回自己的值（`sum = v × 32`），而 **PTX 形态完全正常**。
+      声明侧只收 3 个实参（CUDA 的 `width` 子段参数未支持，传第 4 个会编不过）；
+      `double` / `long long` **不声明**（LLVM 19 无 64 位 shfl intrinsic，CUDA 是拆两个 b32）。
+- [ ] 其余 7 条：`__shfl_{idx,up,xor}_sync`、`__any_sync`、`__all_sync`、`__syncwarp`、
+      `__activemask`（照 hacc 的 `emit_shfl_*` / `emit_ballot` 同一套补齐）
 
 ### A.4 其他内建
 

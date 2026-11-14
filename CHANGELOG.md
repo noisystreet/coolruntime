@@ -9,6 +9,24 @@ and this project uses semantic versioning when releases are created.
 
 ### Added
 
+- **warp 原语第一批：`__shfl_down_sync` / `__ballot_sync`（P6 R4）**：只收 2 条（共 9 条），
+  目的是先把「按实参类型选 intrinsic」这条路验通。`__shfl_down_sync` 提供
+  `int` / `unsigned int` / `float` 三档重载（→ `llvm.nvvm.shfl.sync.down.{i32,f32}`
+  → PTX `shfl.sync.down.b32`）；`__ballot_sync` → `llvm.nvvm.vote.ballot.sync`
+  → PTX `vote.sync.ballot.b32`。真机 e2e：32 lane 归约和精确、ballot 掩码整字比对。
+
+  **本轮最重要的实测（写进头注释防复发）**：PTX `shfl.sync.*.b32` 的第 4 个操作数是
+  **段掩码（全 warp = 31）**，不是「宽度 32」。传 32 时该位域溢出、段退化成一个 lane，
+  每个 lane 都拿回自己的值（表现为 `sum = v × 2^5`），而 **PTX 形态完全正常** ——
+  这类「形态对、数值错」只有数值断言能抓。
+
+  **限制（刻意，不静默）**：不声明 `double` / `long long` 重载（LLVM 19 无 64 位 shfl
+  intrinsic，CUDA 是拆两个 b32 实现），用了会在 C 层「找不到匹配重载」；
+  CUDA 的 `width` 子段参数未支持，声明只收 3 个实参，传第 4 个会编不过。
+
+  三条使用约束写在头里（hacc 侧不设防，违反不报错）：`mask` 必须是实际参与的全部 lane；
+  调用必须由 warp 内一致执行到；跨 warp 不生效。
+
 - **2D / pitch 内存族（P6 R3）**：新增 `coolMallocPitch` / `coolMemcpy2D` /
   `coolMemcpy2DAsync` / `coolMemset2D` / `coolMemset2DAsync`，以及公开类型
   `coolExtent` / `coolPos` / `coolPitchedPtr`（`cool_types.h`，保持 C 兼容）。

@@ -391,6 +391,46 @@ float4 __ldg(const float4* p);
 int4 __ldg(const int4* p);
 uint4 __ldg(const uint4* p);
 
+/* ------------------------------------------------------------------ */
+/* warp 原语（P6 R4 第一批：先验 __shfl_down_sync / __ballot_sync 两条）*/
+/* ------------------------------------------------------------------ */
+/*
+ * 本轮**只收两条**，目的是先把「按实参类型选 intrinsic」这条路验通；其余
+ * （__shfl_{idx,up,xor}_sync / __any·all_sync / __syncwarp / __activemask）
+ * 按同一套映射补齐即可，见 hacc 的 docs/TODO.md C16。
+ *
+ * 由 coolicc 映射到 LLVM 19 的 NVVM intrinsic（S1 spike 实测，见 hacc TODO）：
+ *
+ *   __shfl_down_sync → llvm.nvvm.shfl.sync.down.{i32,f32}
+ *                      → PTX `shfl.sync.down.b32`（f32 也走 b32，位模式搬家）
+ *   __ballot_sync    → llvm.nvvm.vote.ballot.sync
+ *                      → PTX `vote.sync.ballot.b32`
+ *
+ * **三条硬约束（hacc 侧不设防，违反不报错但结果错）**：
+ *   1. `mask` 必须是**当前参与该 warp 的全部 lane**的位掩码。要全 warp 参与就传
+ *      0xffffffff；只让一部分 lane 参与却传全 1，是未定义行为（与 CUDA 一致）。
+ *   2. 这类调用必须由 warp 内**一致**执行到：放进 `if (lane < k)` 里只让部分 lane
+ *      到达调用点，结果未定义且不报错 —— 与 MMA 的 KI-3 同类。
+ *   3. 只有 warp 内的 lane 能互相 shuffle；**跨 warp 不生效**，也不会报错。
+ *
+ * **width 参数未支持**：CUDA 的 `__shfl_*_sync` 有 `int width = warpSize` 的第 4 个
+ * 参数（把 warp 切成若干子段）。本仓声明**只收 3 个参数**，hacc 内部固定
+ * `width = 32`。传第 4 个实参会编不过（arity 不符），不会静默忽略。
+ *
+ * **不支持 double / long long**：LLVM 19 没有对应的 shuffle intrinsic（spike 实测：
+ * `llvm.nvvm.shfl.sync.down.i64` 会被当成普通外部函数、生成未定义 call），
+ * CUDA 的实现是**拆成两个 b32** 分别 shuffle 再拼回。本仓暂不实现，故不声明
+ * 这些重载 —— 用了会因「找不到匹配重载」在 C 层就编不过，而不是静默出错。
+ *
+ * 声明与其它内建一致：**不带 `__device__` 属性**，否则会被当成用户可定义的设备函数。
+ */
+int __shfl_down_sync(unsigned int mask, int var, unsigned int delta);
+unsigned int __shfl_down_sync(unsigned int mask, unsigned int var, unsigned int delta);
+float __shfl_down_sync(unsigned int mask, float var, unsigned int delta);
+
+/* 返回 32 位掩码：第 i 位为 1 表示 lane i 的 predicate 非 0。 */
+unsigned int __ballot_sync(unsigned int mask, int predicate);
+
 #endif /* __COOLCC__ */
 
 #endif /* COOL_DEVICE_BUILTINS_H */
