@@ -107,9 +107,13 @@ coolError_t coolDeviceGetStreamPriorityRange(int* leastPriority, int* greatestPr
  *
  * 错误语义（调用方必须看返回码）：
  *   - 未收录的 limit → coolErrorUnsupportedLimit，**不写** *value、不改任何状态；
- *   - 后端不支持该 limit 取值（驱动侧 CUDA_ERROR_UNSUPPORTED_LIMIT）
- *     → 同样是 coolErrorUnsupportedLimit，不会被压成 Unknown；
- *   - 驱动拒绝具体数值（越界等）→ 按驱动返回码映射，通常 coolErrorInvalidValue。
+ *   - `coolLimitStackSize` 传 **0** → coolErrorInvalidValue：驱动其实会接受 0（实测
+ *     set 后读回 0），但 0 栈意味着**任何设备函数调用都必然失败**，属于「配置期不拦、
+ *     运行期才炸」，故在 R 层直接拒绝；
+ *   - 栈大小超过设备上限 → 驱动拒绝，映射为 coolErrorInvalidValue（实测 1 GiB 即被拒）；
+ *   - `coolLimitPrintfFifoSize` 超过上限 → 驱动**静默钳制**到上限并返回成功，
+ *     **不会报错**（实测设 2^60、读回 2 GiB）。即：FIFO 的**回读值才是真值**，
+ *     不要假设它等于你传进去的数；栈大小则是原值回读。
  *
  * 典型用法 —— 解除 hacc KI-4「深递归静默错值」：
  *     coolDeviceSetLimit(coolLimitStackSize, 16 * 1024);

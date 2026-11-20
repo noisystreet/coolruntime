@@ -177,6 +177,10 @@ libdevice `__nv_sinf` 的调用，需链接 `libdevice.10.bc`）
       `cudaLimit`）+ 两个公开函数，后端映射 `cuCtxSetLimit` / `cuCtxGetLimit`（**context 级**，
       故适配层先 `ensureContext`）。未收录的 limit 返回 `coolErrorUnsupportedLimit`（215）且不写
       `*value`；驱动的 `CUDA_ERROR_UNSUPPORTED_LIMIT` 也补进了 `result_map`，不再压成 Unknown。
+      **两条实测口径**（探针 `build/probe_limit.cpp`）：① `coolLimitStackSize` 传 0 被驱动接受，
+      但 0 栈等于之后任何设备函数调用都失败 → 已在 R 层拒绝（`InvalidValue`）；栈超上限
+      （实测 1 GiB）由驱动报 `InvalidValue`。② `coolLimitPrintfFifoSize` 超大值被驱动**静默钳制**
+      （设 2^60、读回 2 GiB）且返回成功 —— **回读值才是真值**。
       **单测 `test_limit`** 覆盖：未收录 limit（两个方向）、空指针、默认值 > 0、16 KiB 往返一致、
       printf FIFO 设得进读得回（`make check` **16 → 17**）。
       **真机验收**（hacc 侧 `tests/golden/e2e/recursion.cu`）：调 64 KiB 后 n=50 由失败转通过，

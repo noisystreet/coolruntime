@@ -31,6 +31,11 @@ int main() {
     /* 2) 参数校验：空指针先于一切（不得因为要查 limit 才报错）。 */
     COOL_CHECK_EQ(coolDeviceGetLimit(nullptr, coolLimitStackSize), coolErrorInvalidValue);
 
+    /* 2b) 栈大小 0 由 R 层拒绝。驱动本身会接受 0（实测 set 后读回 0），但 0 栈意味着
+     *     之后任何设备函数调用都必然失败 —— 这类「配置期不拦、运行期才炸」必须拦住。
+     *     下面的第 3 步会交叉验证：被拒后栈仍是默认的 1 KiB（> 0）。 */
+    COOL_CHECK_EQ(coolDeviceSetLimit(coolLimitStackSize, 0), coolErrorInvalidValue);
+
     /* 3) 默认栈大小：CUDA 的默认是 1 KiB，真机上不可能为 0。 */
     value = 0;
     COOL_CHECK_EQ(coolDeviceGetLimit(&value, coolLimitStackSize), coolSuccess);
@@ -44,8 +49,9 @@ int main() {
     COOL_CHECK_EQ(value, bigStack);
 
     /* 5) printf FIFO 也是合法 limit（虽然 printf 本身是 Non-Goal）。
-     *    驱动允许对具体数值取整/钳制，故这里只断言「设得进、读得回」，
-     *    不像栈大小那样要求逐字节相等。 */
+     *    驱动对 FIFO 的超大值会**静默钳制**到上限并返回成功（实测设 2^60、读回 2 GiB），
+     *    所以这里只断言「设得进、读得回」，不像栈大小那样要求逐字节相等。
+     *    栈大小则相反：原值回读，超上限（实测 1 GiB）直接报 InvalidValue。 */
     const std::size_t fifo = 1024 * 1024;
     COOL_CHECK_EQ(coolDeviceSetLimit(coolLimitPrintfFifoSize, fifo), coolSuccess);
     value = 0;

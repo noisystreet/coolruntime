@@ -84,6 +84,14 @@ extern "C" coolError_t coolDeviceGetAttribute(int* value, coolDeviceAttribute at
 }
 
 extern "C" coolError_t coolDeviceSetLimit(coolLimit limit, size_t value) {
+    /*
+     * 栈大小 0 在驱动层是「合法」的（实测 set 0 后读回 0），但 0 栈意味着之后
+     * 任何设备函数调用都必然失败 —— 那属于「配置期不拦、运行期才炸」，与本项目
+     * 「宁可报错、不要静默错值」的口径冲突，故在 R 层直接拒绝。
+     */
+    if (limit == coolLimitStackSize && value == 0) {
+        COOL_API_RETURN(coolErrorInvalidValue);
+    }
     COOL_API_ENTER(deviceSetLimit);
     COOL_API_GUARD(backend->deviceSetLimit(limit, value));
     return coolSuccess;

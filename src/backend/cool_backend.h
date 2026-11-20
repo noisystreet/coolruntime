@@ -36,10 +36,6 @@ typedef struct coolBackend {
     coolError_t (*deviceGetStreamPriorityRange)(int* leastPriority, int* greatestPriority);
     /* P6 R1：单项设备属性（对应 cuDeviceGetAttribute）。未收录的 attr 返回 NotSupported。 */
     coolError_t (*deviceGetAttribute)(int* value, coolDeviceAttribute attr, int dev);
-    /* P6 R1 附带：设备限制（context 级，对应 cuCtxSetLimit / cuCtxGetLimit）。
-     * 未收录的 limit 返回 coolErrorUnsupportedLimit。 */
-    coolError_t (*deviceSetLimit)(coolLimit limit, size_t value);
-    coolError_t (*deviceGetLimit)(size_t* value, coolLimit limit);
 
     /* 内存 */
     coolError_t (*malloc)(void** p, size_t size);
@@ -112,6 +108,16 @@ typedef struct coolBackend {
      * cuda 后端返回 cuDriverGetVersion，故在此补充。
      */
     coolError_t (*driverGetVersion)(int* version);
+
+    /*
+     * 设备限制（P6 R1 附带，context 级，对应 cuCtxSetLimit / cuCtxGetLimit）。
+     * 未收录的 limit 返回 coolErrorUnsupportedLimit。
+     *
+     * **只追加、不插中间**：能力位是按位置初始化的聚合，插在中间会让既有后端
+     * 静默错位，而 COOL_BACKEND_API_VERSION 未必能拦住。
+     */
+    coolError_t (*deviceSetLimit)(coolLimit limit, size_t value);
+    coolError_t (*deviceGetLimit)(size_t* value, coolLimit limit);
 } coolBackend;
 
 #endif /* COOL_BACKEND_H */

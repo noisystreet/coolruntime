@@ -20,6 +20,11 @@ and this project uses semantic versioning when releases are created.
 
   错误语义：未收录的 limit → `coolErrorUnsupportedLimit`(215) 且**不写** `*value`；
   驱动的 `CUDA_ERROR_UNSUPPORTED_LIMIT` 也补进了 `result_map`（不再压成 `Unknown`）。
+  `coolLimitStackSize` 传 **0** 在 R 层直接拒绝（`InvalidValue`）—— 驱动其实接受 0，
+  但 0 栈意味着之后任何设备函数调用都必然失败，属「配置期不拦、运行期才炸」；
+  栈大小**超上限**由驱动拒绝（实测 1 GiB → `InvalidValue`）。
+  `coolLimitPrintfFifoSize` 的超大值则会被驱动**静默钳制**到上限并返回成功
+  （实测设 2^60、读回 2 GiB），**回读值才是真值**。
 
   顺带修正一处文档/实测口径：栈溢出时报的是 **`700`（IllegalAddress）**，不是早先记的
   `999`（那是 R2 补错误码之前的 `Unknown`）。

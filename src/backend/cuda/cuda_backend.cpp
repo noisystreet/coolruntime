@@ -1174,8 +1174,6 @@ const coolBackend* cudaBackend() {
         cudaDeviceReset,                               /* deviceReset */
         cudaDeviceGetStreamPriorityRange,              /* deviceGetStreamPriorityRange */
         cudaDeviceGetAttribute,                        /* deviceGetAttribute */
-        cudaDeviceSetLimit,                            /* deviceSetLimit */
-        cudaDeviceGetLimit,                            /* deviceGetLimit */
         cudaMalloc,                                    /* malloc */
         cudaFree,                                      /* free */
         cudaMallocHost,                                /* mallocHost */
@@ -1219,6 +1217,8 @@ const coolBackend* cudaBackend() {
         cudaOccupancyMaxPotentialBlockSize,            /* occupancyMaxPotentialBlockSize */
         cudaFuncGetAttributes,                         /* funcGetAttributes */
         cudaDriverGetVersion,                          /* driverGetVersion */
+        cudaDeviceSetLimit,                            /* deviceSetLimit（追加在末尾，见 BAL 头） */
+        cudaDeviceGetLimit,                            /* deviceGetLimit */
     };
     return &backend;
 }
