@@ -98,6 +98,32 @@ coolError_t coolDeviceReset(void);
  */
 coolError_t coolDeviceGetStreamPriorityRange(int* leastPriority, int* greatestPriority);
 
+/*
+ * 设置 / 查询设备限制（对应 cudaDeviceSetLimit / cudaDeviceGetLimit，P6 R1 附带）。
+ *
+ * Driver 侧是 **context 级**的 `cuCtxSetLimit` / `cuCtxGetLimit`：限制作用于当前
+ * 上下文，且**必须在上下文创建之后**设置 —— 本实现会按需初始化上下文，因此第一次
+ * 调用即生效；进程内后续创建的内核模块都受它约束。
+ *
+ * 错误语义（调用方必须看返回码）：
+ *   - 未收录的 limit → coolErrorUnsupportedLimit，**不写** *value、不改任何状态；
+ *   - 后端不支持该 limit 取值（驱动侧 CUDA_ERROR_UNSUPPORTED_LIMIT）
+ *     → 同样是 coolErrorUnsupportedLimit，不会被压成 Unknown；
+ *   - 驱动拒绝具体数值（越界等）→ 按驱动返回码映射，通常 coolErrorInvalidValue。
+ *
+ * 典型用法 —— 解除 hacc KI-4「深递归静默错值」：
+ *     coolDeviceSetLimit(coolLimitStackSize, 16 * 1024);
+ * 默认栈 1 KiB 约够 30 层递归，**超出后不报错、结果保持初值**，所以热路径若用到
+ * 深递归，务必先调大再启动内核。
+ *
+ * 注意：`coolLimitPrintfFifoSize` 只是 printf 的配套项；设备端 printf 本身已否决为
+ * Non-Goal（docs/runtime-api-plan.md §R6），设了它不会有任何输出。
+ */
+coolError_t coolDeviceSetLimit(coolLimit limit, size_t value);
+
+/* 查询设备限制，结果写入 *value（size_t）。语义见 coolDeviceSetLimit。 */
+coolError_t coolDeviceGetLimit(size_t* value, coolLimit limit);
+
 /* ------------------------------------------------------------------ */
 /* 内存管理（对应 cudaMalloc / cudaMemcpy 等）                        */
 /* ------------------------------------------------------------------ */
@@ -335,6 +361,8 @@ coolError_t coolFuncGetAttributes(coolFuncAttributes* attr, coolKernel_t kernel)
 #define cudaGetDeviceProperties coolGetDeviceProperties
 #define cudaDeviceSynchronize coolDeviceSynchronize
 #define cudaDeviceReset coolDeviceReset
+#define cudaDeviceGetLimit coolDeviceGetLimit
+#define cudaDeviceSetLimit coolDeviceSetLimit
 #define cudaMalloc coolMalloc
 #define cudaFree coolFree
 #define cudaMemcpy coolMemcpy

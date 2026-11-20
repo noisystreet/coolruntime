@@ -172,15 +172,17 @@ libdevice `__nv_sinf` 的调用，需链接 `libdevice.10.bc`）
       优先级：纯主机侧（设备属性 / 错误码 → 2D·pitch 内存族 → JIT 选项）先做，
       设备侧（warp 原语 / 位操作 / printf·assert / 动态共享内存）一律带 spike 前置、跨仓成对推进。
       **三个开工前置 spike**：warp intrinsic 形态、`extern __shared__` 的 IL 形态、可变参调用与聚合返回值。
-- [ ] **`coolDeviceSetLimit`（补录：此前只在 hacc 侧被提及，本清单一直没有条目）**：
-      两个 limit 各有硬需求，且都**不需要任何 spike**（纯主机侧，Driver `cuCtxSetLimit` 一一对应）：
-      - `coolLimitStackSize`：调大 per-thread 调用栈。默认 1 KiB ≈ 30 层递归，**超出后是静默错值**
-        （`coolDeviceSynchronize` 返 999 但结果保持初值），见 hacc `docs/known-issues.md` **KI-4**；
-        hacc 的 `docs/TODO.md` C11 里写着「若要排期 coolrt 封装 `coolDeviceSetLimit`」——
-        本条就是把它落到真相清单里。
-      - `coolLimitPrintfFifoSize`：设备端 printf 的配套（R6 的一半前置；printf 本身仍需 S3 spike）。
-      **验收**：`coolDeviceSetLimit` + `coolDeviceGetLimit` 往返一致；用 hacc 的
-      `tests/golden/e2e/recursion.cu` 把栈调大后 n=50 的用例由失败转通过（该用例当前是 KI-4 的回归锚点）。
+- [x] **`coolDeviceSetLimit` / `coolDeviceGetLimit`** —— ✅ **已完成**（2026-11-14，纯主机侧，无 spike）：
+      新增 `coolLimit` 枚举（`coolLimitStackSize` / `coolLimitPrintfFifoSize`，数值按 cudart 的
+      `cudaLimit`）+ 两个公开函数，后端映射 `cuCtxSetLimit` / `cuCtxGetLimit`（**context 级**，
+      故适配层先 `ensureContext`）。未收录的 limit 返回 `coolErrorUnsupportedLimit`（215）且不写
+      `*value`；驱动的 `CUDA_ERROR_UNSUPPORTED_LIMIT` 也补进了 `result_map`，不再压成 Unknown。
+      **单测 `test_limit`** 覆盖：未收录 limit（两个方向）、空指针、默认值 > 0、16 KiB 往返一致、
+      printf FIFO 设得进读得回（`make check` **16 → 17**）。
+      **真机验收**（hacc 侧 `tests/golden/e2e/recursion.cu`）：调 64 KiB 后 n=50 由失败转通过，
+      即 hacc `docs/known-issues.md` **KI-4** 的正面解法。**KI-4 的返回码也随之实测为
+      `700`（IllegalAddress）而非早先记的 999**——R2 补全错误码后的正确归因。
+      反向验证：把 64 KiB 改回 1 KiB → `recursion FAILED[stack-64K]: n=50 sync_er=700`。
 
 ---
 

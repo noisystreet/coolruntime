@@ -82,3 +82,18 @@ extern "C" coolError_t coolDeviceGetAttribute(int* value, coolDeviceAttribute at
     COOL_API_GUARD(backend->deviceGetAttribute(value, attr, device));
     return coolSuccess;
 }
+
+extern "C" coolError_t coolDeviceSetLimit(coolLimit limit, size_t value) {
+    COOL_API_ENTER(deviceSetLimit);
+    COOL_API_GUARD(backend->deviceSetLimit(limit, value));
+    return coolSuccess;
+}
+
+extern "C" coolError_t coolDeviceGetLimit(size_t* value, coolLimit limit) {
+    if (value == nullptr) {
+        COOL_API_RETURN(coolErrorInvalidValue);
+    }
+    COOL_API_ENTER(deviceGetLimit);
+    COOL_API_GUARD(backend->deviceGetLimit(value, limit));
+    return coolSuccess;
+}

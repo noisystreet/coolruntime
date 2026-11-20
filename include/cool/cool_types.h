@@ -155,6 +155,24 @@ typedef enum coolDeviceAttribute {
     coolDevAttrComputeCapabilityMinor = 76,
     coolDevAttrMaxSharedMemoryPerMultiprocessor = 81
 } coolDeviceAttribute;
+
+/*
+ * 设备限制项（P6 R1 附带），对应 cudart 的 cudaLimit / Driver 的 CUlimit。
+ *
+ * 只收录两项，都是本仓的硬需求：
+ *   - coolLimitStackSize      per-thread 设备函数调用栈字节数。默认 1 KiB 约够 30 层
+ *                             递归，**超出后是静默错值**（hacc known-issues KI-4：
+ *                             同步返回 999 但结果保持初值）；
+ *   - coolLimitPrintfFifoSize 设备端 printf 的 FIFO 字节数。printf 本身已否决为
+ *                             Non-Goal（docs/runtime-api-plan.md §R6），保留本项只为
+ *                             将来自研输出通道。
+ *
+ * 枚举值按 cudart 的 cudaLimit 编号（同一编号在 Driver 侧即 CUlimit）。
+ * **未收录的取值返回 coolErrorUnsupportedLimit**，不静默忽略 —— 与设备属性查询
+ * 「查不到与查到 0 必须可区分」同一口径。
+ */
+typedef enum coolLimit { coolLimitStackSize = 0x00, coolLimitPrintfFifoSize = 0x01 } coolLimit;
+
 /* 简化版设备属性，对应 cudart 的 cudaDeviceProp。 */
 typedef struct coolDeviceProp {
     char name[64];

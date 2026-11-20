@@ -36,6 +36,10 @@ typedef struct coolBackend {
     coolError_t (*deviceGetStreamPriorityRange)(int* leastPriority, int* greatestPriority);
     /* P6 R1：单项设备属性（对应 cuDeviceGetAttribute）。未收录的 attr 返回 NotSupported。 */
     coolError_t (*deviceGetAttribute)(int* value, coolDeviceAttribute attr, int dev);
+    /* P6 R1 附带：设备限制（context 级，对应 cuCtxSetLimit / cuCtxGetLimit）。
+     * 未收录的 limit 返回 coolErrorUnsupportedLimit。 */
+    coolError_t (*deviceSetLimit)(coolLimit limit, size_t value);
+    coolError_t (*deviceGetLimit)(size_t* value, coolLimit limit);
 
     /* 内存 */
     coolError_t (*malloc)(void** p, size_t size);

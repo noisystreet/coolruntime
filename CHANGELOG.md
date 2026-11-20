@@ -9,6 +9,23 @@ and this project uses semantic versioning when releases are created.
 
 ### Added
 
+- **设备限制 `coolDeviceSetLimit` / `coolDeviceGetLimit` + `coolLimit` 枚举（P6 R1 附带）**：
+  对应 cudart 的 `cudaDeviceSetLimit` / `cudaDeviceGetLimit`，底层是 **context 级**的
+  `cuCtxSetLimit` / `cuCtxGetLimit`（所以适配层会先 `ensureContext`，直接调即可）。
+  收录两项：`coolLimitStackSize`（per-thread 设备调用栈）与 `coolLimitPrintfFifoSize`。
+
+  **这是 hacc `KI-4` 的正面解法**：默认 1 KiB 栈只够约 30 层 `__device__` 递归，
+  超出后**不报错但结果保持初值**；现在用户可以 `coolDeviceSetLimit(coolLimitStackSize,
+  64 * 1024)` 调大。回归锚点是 hacc 的 `tests/golden/e2e/recursion.cu`（调大后 n=50 必须算对）。
+
+  错误语义：未收录的 limit → `coolErrorUnsupportedLimit`(215) 且**不写** `*value`；
+  驱动的 `CUDA_ERROR_UNSUPPORTED_LIMIT` 也补进了 `result_map`（不再压成 `Unknown`）。
+
+  顺带修正一处文档/实测口径：栈溢出时报的是 **`700`（IllegalAddress）**，不是早先记的
+  `999`（那是 R2 补错误码之前的 `Unknown`）。
+
+  单测 `test_limit`（`make check` 16 → 17）。
+
 - **FP16 标量 `__half` + `__float2half` / `__half2float`**：为 coblas/codnn 的 FP16
   路线打地基。`__half` 是 16 位 struct（**不是** typedef 到 `unsigned short`）——
   直接 typedef 会让 `h1 + h2` 静默变成整数加法，比「编不过」危险得多。

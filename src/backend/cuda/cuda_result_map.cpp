@@ -56,6 +56,8 @@ constexpr Mapping kMappings[] = {
     {CUDA_ERROR_NOT_INITIALIZED, coolErrorNotReady},
     {CUDA_ERROR_DEINITIALIZED, coolErrorNotReady},
     {CUDA_ERROR_NOT_SUPPORTED, coolErrorNotSupported},
+    /* 设备限制取值不被驱动支持（cuCtxSetLimit）：有专码，不要压成 Unknown。 */
+    {CUDA_ERROR_UNSUPPORTED_LIMIT, coolErrorUnsupportedLimit},
 
     /* 上下文：传进来的上下文不对（仍属参数类） */
     {CUDA_ERROR_INVALID_CONTEXT, coolErrorInvalidValue},

@@ -102,6 +102,57 @@ coolError_t cudaDeviceGetAttribute(int* value, coolDeviceAttribute attr, int dev
     return resultToError(cuDeviceGetAttribute(value, *cuAttr, device));
 }
 
+/* coolLimit → CU_LIMIT_*。未列入即 UnsupportedLimit（与属性查询同一口径，不静默忽略）。 */
+struct LimitMapping {
+    coolLimit limit;
+    CUlimit cu;
+};
+
+constexpr LimitMapping kLimitMappings[] = {
+    {coolLimitStackSize, CU_LIMIT_STACK_SIZE},
+    {coolLimitPrintfFifoSize, CU_LIMIT_PRINTF_FIFO_SIZE},
+};
+
+const CUlimit* findCuLimit(coolLimit limit) {
+    for (const LimitMapping& mapping : kLimitMappings) {
+        if (mapping.limit == limit) {
+            return &mapping.cu;
+        }
+    }
+    return nullptr;
+}
+
+/*
+ * 限制是 **context 级**的（cuCtxSetLimit / cuCtxGetLimit），必须先有上下文，
+ * 所以这两个适配函数要先 ensureContext —— 本文件里少数几个不针对设备或句柄的路径。
+ */
+coolError_t cudaDeviceSetLimit(coolLimit limit, size_t value) {
+    const CUlimit* cuLimit = findCuLimit(limit);
+    if (cuLimit == nullptr) {
+        return coolErrorUnsupportedLimit;
+    }
+    const coolError_t err = ensureContext();
+    if (err != coolSuccess) {
+        return err;
+    }
+    return resultToError(cuCtxSetLimit(*cuLimit, value));
+}
+
+coolError_t cudaDeviceGetLimit(size_t* value, coolLimit limit) {
+    if (value == nullptr) {
+        return coolErrorInvalidValue;
+    }
+    const CUlimit* cuLimit = findCuLimit(limit);
+    if (cuLimit == nullptr) {
+        return coolErrorUnsupportedLimit;
+    }
+    const coolError_t err = ensureContext();
+    if (err != coolSuccess) {
+        return err;
+    }
+    return resultToError(cuCtxGetLimit(value, *cuLimit));
+}
+
 coolError_t cudaGetDeviceCount(int* count) {
     if (count == nullptr) {
         return coolErrorInvalidValue;
@@ -1123,6 +1174,8 @@ const coolBackend* cudaBackend() {
         cudaDeviceReset,                               /* deviceReset */
         cudaDeviceGetStreamPriorityRange,              /* deviceGetStreamPriorityRange */
         cudaDeviceGetAttribute,                        /* deviceGetAttribute */
+        cudaDeviceSetLimit,                            /* deviceSetLimit */
+        cudaDeviceGetLimit,                            /* deviceGetLimit */
         cudaMalloc,                                    /* malloc */
         cudaFree,                                      /* free */
         cudaMallocHost,                                /* mallocHost */
