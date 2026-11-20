@@ -188,6 +188,31 @@ libdevice `__nv_sinf` 的调用，需链接 `libdevice.10.bc`）
       `700`（IllegalAddress）而非早先记的 999**——R2 补全错误码后的正确归因。
       反向验证：把 64 KiB 改回 1 KiB → `recursion FAILED[stack-64K]: n=50 sync_er=700`。
 
+### B.4 主机 API 缺口（2026-11-14 盘点，按需推进）
+
+> 盘点方式：把 `include/cool/cool_runtime_api.h` 的 60 个公开函数与 cudart 的常用面对照，
+> 逐项在头文件里 grep 确认。**不是「没写文档」，是这些符号真的不存在。**
+> 明确判 Non-Goal 的不要再提（graph / texture / Managed / 多 GPU / printf，见 §D 与
+> [runtime-api-plan.md](runtime-api-plan.md) §4）。
+
+| 缺口 | 对应 cudart | 现状与影响 |
+| --- | --- | --- |
+| `coolMemcpy3D` 族（含 `coolMalloc3D`） | `cudaMemcpy3D` / `cudaMalloc3D` | 2D / pitch 族已有（R3），3D 未做；体数据、多层图像拷贝写不出。R3 里记的「`coolMemcpy3D` 可选未做」就是这条 |
+| **`coolHostGetDevicePointer`** | `cudaHostGetDevicePointer` | **`coolHostRegisterMapped` 标志已存在，但没有配套查询** → 该标志当前等于不可用（[runtime-api-plan.md](runtime-api-plan.md) §8 早已点过）。要么补这个函数、要么把头里该标志标注为未支持，**现状是悬空** |
+| `coolPointerGetAttributes` | `cudaPointerGetAttributes` | 后端内部有 `isDeviceMemory`，但未公开 → 用户无法判断某指针是设备内存 / 页锁定主机内存 / 普通主机内存 |
+| `coolStreamAddCallback`、`coolStreamWaitValue32` / `coolStreamWriteValue32` | 同名 cudart | R8：host 回调与设备侧轮询同步（底层 `cuStreamWaitValue32`）。驱动不支持时要返回 `coolErrorNotSupported`，这点必须写进头注释 |
+| `coolModuleLoadDataEx` | `cudaModuleLoadDataEx` | R9：能指定 `arch` / `optLevel` / `lineinfo`。**调试与调优成本最低的一项** —— `coolModuleLoadData` 现在完全不可控 |
+| `coolFuncSetCacheConfig` / `coolDeviceSetCacheConfig` | 同名 | 未见需求，优先级最低：先记着，不排期 |
+| `make_uint2` / `make_double2`·`4`；64 位 `__shfl_*`；`__shfl_*` 的 `width` 子段实参 | — | 设备内建**声明侧**缺口，见 A.3 / A.4 |
+| `atomicInc` / `atomicDec`、`__byte_perm` / `__funnelshift_l·r`、f16 算术与 `__half2`、精确档 `sinf`/`cosf`/…、`__cvta_generic_to_shared` | — | 设备内建缺口，见 A.1 / A.2 / A.4 与 [runtime-api-plan.md](runtime-api-plan.md) §R5–R7 |
+
+**排序建议**：`coolModuleLoadDataEx`（调试收益、无依赖）≈ `coolHostGetDevicePointer`（消除悬空语义）
+> `coolMemcpy3D` > `coolPointerGetAttributes` > R8 流补遗 > cache config。
+
+**纪律**：本表只收「头文件里确实没有」的项；加新行前先 grep，别照抄 cudart 全表 ——
+大部分项（Managed / graph / texture / 多 GPU / peer / printf）是**明确 Non-Goal**，
+重复登记只会稀释清单。
+
 ---
 
 ## C. 文档与一致性
