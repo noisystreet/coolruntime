@@ -8,8 +8,13 @@
 
 ## A. 设备端内建（`include/cool/device_builtins.h`）
 
-> 现状：`__syncthreads`、`__threadfence{,_block,_system}`、6 种原子、5 条 wmma 内建（出参 ABI）、
-> 16 个 f32 数学内建、`__launch_bounds__` 空宏。warp 原语 / `__ldg` / 位操作 / `clock` 尚未提供。
+> 现状（2026-11-14 复核）：`__syncthreads`、`__threadfence{,_block,_system}`、6 种原子、
+> 5 条 wmma 内建（出参 ABI）、16 个 f32 数学内建、`__launch_bounds__` 空宏；
+> **此后又已落地**：warp 九条（A.3）、`bar.red` 三条（A.3）、`__ldg` 含向量重载、
+> `__popc`/`__clz`/`__ffs`/`__brev`、`clock`/`clock64`、`make_*` 与 8 个向量类型、
+> `__float2half`/`__half2float`、`cool_assert`。**仍未提供**：`atomicInc`/`atomicDec`（A.1）、
+> `__byte_perm`/`__funnelshift_l`·`_r`、`make_uint2`/`make_double2`/`make_double4`（A.4）、
+> 精确档 `sinf`/`cosf`/`expf`/`logf`/`powf`（A.2）。
 > 内建声明本身是纯头文件改动（不改行为），但每项都需要对端 `hacc` 的 `coolicc` 同步加映射，
 > 因此按「声明先行、映射跟上」推进。
 >
@@ -64,7 +69,8 @@ libdevice `__nv_sinf` 的调用，需链接 `libdevice.10.bc`）
 > `llvm.nvvm.bar.red.*` intrinsic（会被当成普通外部函数、生成未定义 call），
 > 故 hacc 侧用内联汇编发射；`bar.red` 是**三个**操作数 `d, a, c`（中间是参与
 > 线程数，`0` = 取块大小），少写一个只在 ptxas 阶段报 `Arguments mismatch`。
-> 下面这些 warp 原语**仍未做**。
+> 下面这些 warp 原语**已全部落地（9/9）**，逐条状态见下列条目的 `[x]`
+> （原文「仍未做」写于 S1 spike 之前，已作废）。
 
 > **前置已解除**：hacc 的位运算符（`<<` `>>` `&` `|` `^` `~`）已在 hacc TODO B9 补完，
 > warp 代码的典型写法（`threadIdx.x & 0x1F`、`srcLane ^ 1`）现在能正常编译。
@@ -103,8 +109,13 @@ libdevice `__nv_sinf` 的调用，需链接 `libdevice.10.bc`）
       静默返回 33）。边界值在 hacc 的 `int_builtins.cu` 里逐个断言。
 - [x] `clock()` / `clock64()`（内核内计时）—— 映射到 `%clock` / `%clock64`。返回
       `unsigned int` / `unsigned long long`（**不是** CUDA 的 `clock_t`），两者只能做差。
-- [ ] `make_float3` 等向量构造函数
-- [ ] 向量类型覆盖：`char4` / `uchar4` / `short2` / `ushort2` / `longlong2`
+- [x] `make_float3` 等向量构造函数 —— **已完成**（`d4c41b1` 声明，hacc **C23** 映射）。
+      头文件实有 `make_float2/3/4`、`make_int2/3/4`、`make_uint3/4`，真机用例
+      `e2e_hacc_make_vectors`。**仍未提供**：`make_uint2` 与 `make_double2` / `make_double4`
+      （类型本身已有，缺的只是构造函数；`double` 的设备端算术支持度整体未验证，
+      见 [runtime-api-plan.md](runtime-api-plan.md) §8，补之前先核这一点）。
+- [x] 向量类型覆盖：`char4` / `uchar4` / `short2` / `ushort2` / `longlong2` —— **已完成**
+      （`device_builtins.h` 中均已定义，另有 `double3` / `long3`；3 分量按 CUDA 语义**无 padding**）。
 
 ---
 
