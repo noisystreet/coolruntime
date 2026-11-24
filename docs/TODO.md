@@ -12,8 +12,8 @@
 > 5 条 wmma 内建（出参 ABI）、16 个 f32 数学内建、`__launch_bounds__` 空宏；
 > **此后又已落地**：warp 九条（A.3）、`bar.red` 三条（A.3）、`__ldg` 含向量重载、
 > `__popc`/`__clz`/`__ffs`/`__brev`、`clock`/`clock64`、`make_*` 与 8 个向量类型、
-> `__float2half`/`__half2float`、`cool_assert`。**仍未提供**：`atomicInc`/`atomicDec`（A.1）、
-> `__byte_perm`/`__funnelshift_l`·`_r`、`make_uint2`/`make_double2`/`make_double4`（A.4）、
+> `__float2half`/`__half2float`、`cool_assert`、**`__byte_perm` / `__funnelshift_l·r`**。
+> **仍未提供**：`atomicInc`/`atomicDec`（A.1）、`make_uint2`/`make_double2`/`make_double4`（A.4）、
 > 精确档 `sinf`/`cosf`/`expf`/`logf`/`powf`（A.2）。
 > 内建声明本身是纯头文件改动（不改行为），但每项都需要对端 `hacc` 的 `coolicc` 同步加映射，
 > 因此按「声明先行、映射跟上」推进。
@@ -204,7 +204,7 @@ libdevice `__nv_sinf` 的调用，需链接 `libdevice.10.bc`）
 | `coolModuleLoadDataEx` | `cudaModuleLoadDataEx` | R9：能指定 `arch` / `optLevel` / `lineinfo`。**调试与调优成本最低的一项** —— `coolModuleLoadData` 现在完全不可控 |
 | `coolFuncSetCacheConfig` / `coolDeviceSetCacheConfig` | 同名 | 未见需求，优先级最低：先记着，不排期 |
 | `make_uint2` / `make_double2`·`4`；64 位 `__shfl_*`；`__shfl_*` 的 `width` 子段实参 | — | 设备内建**声明侧**缺口，见 A.3 / A.4 |
-| `atomicInc` / `atomicDec`、`__byte_perm` / `__funnelshift_l·r`、f16 算术与 `__half2`、精确档 `sinf`/`cosf`/…、`__cvta_generic_to_shared` | — | 设备内建缺口，见 A.1 / A.2 / A.4 与 [runtime-api-plan.md](runtime-api-plan.md) §R5–R7 |
+| `atomicInc` / `atomicDec`、f16 算术与 `__half2`、精确档 `sinf`/`cosf`/…、`__cvta_generic_to_shared` | — | 设备内建缺口，见 A.1 / A.2 / A.4 与 [runtime-api-plan.md](runtime-api-plan.md) §R5–R7。~~`__byte_perm` / `__funnelshift_l·r`~~ 已于 2026-11-14 落地（声明在本头 `__COOLCC__` 段，hacc 侧映射到 `prmt.b32` / `shf.{l,r}.wrap.b32`） |
 
 **排序建议**：`coolModuleLoadDataEx`（调试收益、无依赖）≈ `coolHostGetDevicePointer`（消除悬空语义）
 > `coolMemcpy3D` > `coolPointerGetAttributes` > R8 流补遗 > cache config。

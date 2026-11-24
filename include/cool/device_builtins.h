@@ -429,6 +429,37 @@ int __clz(int x);
 int __ffs(int x);
 unsigned int __brev(unsigned int x);
 
+/* ------------------------------------------------------------------ */
+/* 字节选择与漏斗移位（C16 补遗，sm_20 / sm_32 起可用）                 */
+/* ------------------------------------------------------------------ */
+/*
+ * 三条都是「一个名字 → 一条 PTX 指令」，与上面整数内建同一套纪律。
+ *
+ *   - `__byte_perm(x, y, s)` 把 {y:x} 当 8 个字节，按 s 的 4 个 nibble 各选一个字节，
+ *     拼成 32 位结果                                        → PTX `prmt.b32`
+ *     nibble 语义（与 PTX 完全一致，hacc 直接映射、不做额外解释）：
+ *       0..3  → x 的第 0..3 字节（**小端**：0 是最低字节）
+ *       4..7  → y 的第 0..3 字节
+ *       8..15 → 取 (nibble & 7) 那个字节，并按它的最高位**符号扩展**成 0x00 / 0xFF
+ *     结果字节 i 由 nibble i 决定（s 的 bit[4i+3 : 4i]）。
+ *
+ *   - `__funnelshift_l(lo, hi, shift)`：把 {hi:lo} 当 64 位值左移 **shift & 31**，
+ *     返回**高** 32 位                                     → PTX `shf.l.wrap.b32`
+ *   - `__funnelshift_r(lo, hi, shift)`：同上右移，返回**低** 32 位 → `shf.r.wrap.b32`
+ *
+ * **移位量是 wrap（`& 31`），不是 clamp。** 这是 `__funnelshift_l` 与
+ * `__funnelshift_lc` 的唯一区别（后者是 `min(shift, 32)`），依据是本机 CUDA 头
+ * `/usr/local/cuda/include/sm_32_intrinsics.h` 的原文注释，不是凭印象：
+ *   `_l` → "shifted left by the wrapped value of shift (shift & 31)"
+ *   `_lc` → "shifted left by the clamped value of shift (min(shift, 32))"
+ * 本仓**只提供非 `c` 的两条**；需要 clamp 语义请自行 `min(shift, 32)` 后再调用。
+ * 边界值（shift = 0 / 32 在 wrap 下等价）由 hacc 的 e2e 逐个断言 —— 若实现悄悄
+ * 用了 clamp，shift = 32 那一档会立刻变红。
+ */
+unsigned int __byte_perm(unsigned int x, unsigned int y, unsigned int s);
+unsigned int __funnelshift_l(unsigned int lo, unsigned int hi, unsigned int shift);
+unsigned int __funnelshift_r(unsigned int lo, unsigned int hi, unsigned int shift);
+
 unsigned int clock(void);
 unsigned long long clock64(void);
 

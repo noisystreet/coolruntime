@@ -9,6 +9,19 @@ and this project uses semantic versioning when releases are created.
 
 ### Added
 
+- **字节选择与漏斗移位声明：`__byte_perm` / `__funnelshift_l` / `__funnelshift_r`（C16 补遗）**：
+  纯头文件新增（`__COOLCC__` 段，不带 `__device__`），不改任何既有行为；
+  映射在 hacc 侧（`prmt.b32` / `shf.{l,r}.wrap.b32`），两侧同轮落地。
+
+  **`__funnelshift_l/_r` 是 wrap（`shift & 31`），不是 clamp** —— `_lc` / `_rc` 才是
+  `min(shift, 32)`。依据是本机 CUDA 头 `/usr/local/cuda/include/sm_32_intrinsics.h`
+  的原文注释（离线可查，不靠印象）。本仓**只提供非 `c` 的两条**，需要 clamp 语义的
+  调用方请自行 `min(shift, 32)` 后再调用；头注释里写明了这个差异与理由。
+
+  `__byte_perm(x, y, s)` 的 nibble 语义也逐条写进了头注释（0..3 取 x 的低到高字节、
+  4..7 取 y、**8..15 按该字节的最高位符号扩展成 0x00 / 0xFF**）——
+  这后半段最容易被实现漏掉，漏了不报错、只是数值错。
+
 - **设备限制 `coolDeviceSetLimit` / `coolDeviceGetLimit` + `coolLimit` 枚举（P6 R1 附带）**：
   对应 cudart 的 `cudaDeviceSetLimit` / `cudaDeviceGetLimit`，底层是 **context 级**的
   `cuCtxSetLimit` / `cuCtxGetLimit`（所以适配层会先 `ensureContext`，直接调即可）。
