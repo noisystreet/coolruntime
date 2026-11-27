@@ -323,6 +323,20 @@ unsigned int atomicOr(unsigned int* address, unsigned int val);
 int atomicXor(int* address, int val);
 unsigned int atomicXor(unsigned int* address, unsigned int val);
 
+/* 环形计数器原子（C16 补遗）：CUDA 语义
+ *   atomicInc : *address = (*address >= val) ? 0 : *address + 1
+ *   atomicDec : *address = (*address == 0 || *address > val) ? val : *address - 1
+ * 与其它原子算子一致，返回**运算前的旧值**；只有 unsigned int 一种重载（同 CUDA）。
+ *
+ * 实现口径与其它原子算子不同，值得写下来：**不走 atomicrmw**。
+ * LLVM 19 确有 `atomicrmw uinc_wrap / udec_wrap`，语义注释与本条一字不差，但 NVPTX
+ * 后端没有对应指令选择 —— 实测展开成 `atom.global.cas.b32` 加分支的重试循环；
+ * 改走 `llvm.nvvm.atomic.load.{inc,dec}.32` 才落单条 `atom.{global,}.{inc,dec}.u32`。
+ * 两种形态数值都对，差别在高竞争下的开销，故 hacc 侧用**产物形态断言**锁住
+ * （实测材料 `hacc/build/spike_atomic/`）。 */
+unsigned int atomicInc(unsigned int* address, unsigned int val);
+unsigned int atomicDec(unsigned int* address, unsigned int val);
+
 /* wmma（MMA / Tensor Core，C12）：由 hacc 映射到 llvm.nvvm.wmma.* intrinsic。
  *
  * ABI 是**出参**（fragment 指针由实现写入/读取），不是值返回：

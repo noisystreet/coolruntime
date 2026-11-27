@@ -9,6 +9,16 @@ and this project uses semantic versioning when releases are created.
 
 ### Added
 
+- **环形计数器原子声明：`atomicInc` / `atomicDec`（C16 补遗收尾）**：纯头文件新增
+  （`__COOLCC__` 段，不带 `__device__`），只有 `unsigned int` 一种重载（同 CUDA），
+  **返回运算前的旧值**；映射在 hacc 侧，两侧同轮落地。
+
+  语义与**实现口径**都写进了头注释：`atomicInc` 判 `>=`（`old >= val → 0`）、
+  `atomicDec` 判 `== 0 || > val`；且**不能靠 `atomicrmw` 实现** —— LLVM 19 确有
+  `uinc_wrap` / `udec_wrap` 且语义一致，但 NVPTX 后端没有指令选择，实测退化成
+  `atom.global.cas.b32` 的重试循环，hacc 改走 `llvm.nvvm.atomic.load.{inc,dec}.32`
+  落单条指令。写进注释是为了避免后来者「看着语义对就用 atomicrmw」。
+
 - **字节选择与漏斗移位声明：`__byte_perm` / `__funnelshift_l` / `__funnelshift_r`（C16 补遗）**：
   纯头文件新增（`__COOLCC__` 段，不带 `__device__`），不改任何既有行为；
   映射在 hacc 侧（`prmt.b32` / `shf.{l,r}.wrap.b32`），两侧同轮落地。

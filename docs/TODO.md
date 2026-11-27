@@ -12,8 +12,9 @@
 > 5 条 wmma 内建（出参 ABI）、16 个 f32 数学内建、`__launch_bounds__` 空宏；
 > **此后又已落地**：warp 九条（A.3）、`bar.red` 三条（A.3）、`__ldg` 含向量重载、
 > `__popc`/`__clz`/`__ffs`/`__brev`、`clock`/`clock64`、`make_*` 与 8 个向量类型、
-> `__float2half`/`__half2float`、`cool_assert`、**`__byte_perm` / `__funnelshift_l·r`**。
-> **仍未提供**：`atomicInc`/`atomicDec`（A.1）、`make_uint2`/`make_double2`/`make_double4`（A.4）、
+> `__float2half`/`__half2float`、`cool_assert`、**`__byte_perm` / `__funnelshift_l·r`**、
+> **`atomicInc` / `atomicDec`**。
+> **仍未提供**：`make_uint2`/`make_double2`/`make_double4`（A.4）、
 > 精确档 `sinf`/`cosf`/`expf`/`logf`/`powf`（A.2）。
 > 内建声明本身是纯头文件改动（不改行为），但每项都需要对端 `hacc` 的 `coolicc` 同步加映射，
 > 因此按「声明先行、映射跟上」推进。
@@ -31,8 +32,12 @@
       该缺口已在 hacc TODO B9 中补完（183/183 通过），现在这类写法可以正常编译。
       复合赋值（`|=` 等）也已在其 B9-2 中补齐（191/191），故 `atomicOr(&f, 1u << tid)`
       与 `flags |= bit` 都能正常编译。
-- [ ] 评估 `atomicInc` / `atomicDec`：CUDA 语义是 `old >= val ? 0 : old+1` 的环形计数，
-      **无法用 `atomicrmw` 表达**，需要 `llvm.nvvm.atomic.load.inc.32` / `.dec.32`（调研结论见 hacc 的 `docs/m4-subset-s1-plan.md` §3.5）。
+- [x] `atomicInc` / `atomicDec` —— ✅ **已完成（2026-11-26，跨仓同轮）**：hacc 侧映射到
+      `llvm.nvvm.atomic.load.{inc,dec}.32` → 单条 `atom.{global,}.{inc,dec}.u32`。
+      **原判断需订正**：LLVM 19 的 `atomicrmw` 其实**有** `uinc_wrap` / `udec_wrap`，
+      语义注释与 CUDA 一字不差（原记「无法用 atomicrmw 表达」是错的）；但它**不能用** ——
+      NVPTX 后端没有对应指令选择，实测落成 `atom.global.cas.b32` 的重试循环。
+      准确说法：**语义能表达，形态不能**。材料见 hacc `build/spike_atomic/`。
 
 ### A.2 数学函数 —— 分两档，不能一锅端
 
