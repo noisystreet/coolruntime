@@ -77,6 +77,15 @@ extern "C" coolError_t coolFreeHost(void* ptr) {
     return coolSuccess;
 }
 
+extern "C" coolError_t coolHostGetDevicePointer(void** devPtr, void* hostPtr, unsigned int flags) {
+    if (devPtr == nullptr || hostPtr == nullptr) {
+        COOL_API_RETURN(coolErrorInvalidValue);
+    }
+    COOL_API_ENTER(hostGetDevicePointer);
+    COOL_API_GUARD(backend->hostGetDevicePointer(devPtr, hostPtr, flags));
+    return coolSuccess;
+}
+
 extern "C" coolError_t coolHostRegister(void* ptr, size_t size, unsigned int flags) {
     if (ptr == nullptr || size == 0) {
         COOL_API_RETURN(coolErrorInvalidValue);

@@ -96,6 +96,31 @@ typedef enum coolHostRegisterFlags {
     coolHostRegisterMapped = 0x02
 } coolHostRegisterFlags;
 
+/*
+ * JIT 选项（对应 Driver API 的 CUjit_option），供 coolModuleLoadDataEx 使用。
+ *
+ * 数值**沿用 Driver API**，便于与既有 CUDA 代码互换；这里只收录常用子集。
+ * 选项值**直接透传给驱动**，R 层不做白名单校验 —— 选项集合会随 CUDA 版本增长，
+ * 硬编码白名单反而会把新选项挡在外面；非法选项由驱动报 InvalidValue。
+ */
+typedef enum coolJitOption {
+    coolJitMaxRegisters = 0x00,
+    coolJitThreadsPerBlock = 0x01,
+    coolJitWallTime = 0x02,
+    coolJitInfoLogBuffer = 0x03,
+    coolJitInfoLogBufferSizeBytes = 0x04,
+    coolJitErrorLogBuffer = 0x05,
+    coolJitErrorLogBufferSizeBytes = 0x06,
+    coolJitOptimizationLevel = 0x07,
+    coolJitTargetFromContext = 0x08,
+    coolJitTarget = 0x09,
+    coolJitFallbackStrategy = 0x0a,
+    coolJitGenerateDebugInfo = 0x0b,
+    coolJitLogVerbose = 0x0c,
+    coolJitGenerateLineInfo = 0x0d,
+    coolJitCacheMode = 0x0e
+} coolJitOption;
+
 /* 事件创建标志，与 cudart 的 cudaEventFlags 对应。 */
 typedef enum coolEventFlags {
     coolEventDefault = 0x00,

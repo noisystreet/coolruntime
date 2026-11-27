@@ -9,6 +9,27 @@ and this project uses semantic versioning when releases are created.
 
 ### Added
 
+- **主机 API 两项补齐（B.4）：`coolHostGetDevicePointer` / `coolModuleLoadDataEx`**（2026-11-27）。
+
+  `coolHostGetDevicePointer`（对应 `cuMemHostGetDevicePointer`）补的是**悬空语义**：
+  `coolHostRegisterMapped` 标志一直存在，却没有配套的查询手段，调用方拿了标志也用不上映射
+  内存。只对 `coolMallocHost` 分配或 `Mapped` 注册的内存有效，普通 `malloc` 指针返回
+  `InvalidValue`（由驱动判定）；失败时 `*devPtr` 置 NULL，与本库其它后端函数一致。
+
+  `coolModuleLoadDataEx`（对应 `cuModuleLoadDataEx`）能在**载入期**指定
+  arch / optLevel / lineinfo。新增 `coolJitOption` 枚举（数值沿用 `CUjit_option`）；
+  `options` 与 `optionValues` 必须成对，否则 `InvalidValue`。选项**直接透传给驱动**、
+  不做白名单 —— 选项集合随 CUDA 版本增长，硬编码白名单反而会把新选项挡在外面。
+
+  单测 `test_host_ptr` / `test_module_ex`（`make check` **17 → 19**），两条都做了反向验证：
+  ① 让后端丢弃 JIT 选项 → `test_module_ex` 变红（靠「**非法选项必须被驱动拒绝**」这条断言
+  抓住，它专抓「收了参数不生效」的假实现）；② `coolHostGetDevicePointer` 不写回地址 →
+  `test_host_ptr` 变红（`dev != nullptr` 与内容断言同时报错）。
+
+  **过程中踩到自己挖的坑**：两个测试最初写成 `return 0;`，而 `COOL_CHECK_*` 只累加失败计数、
+  不终止进程 —— 断言全失败也会「绿」；本库约定是 `return cooltest::summary("<name>");`。
+  反向验证是发现它的唯一途径。
+
 - **环形计数器原子声明：`atomicInc` / `atomicDec`（C16 补遗收尾）**：纯头文件新增
   （`__COOLCC__` 段，不带 `__device__`），只有 `unsigned int` 一种重载（同 CUDA），
   **返回运算前的旧值**；映射在 hacc 侧，两侧同轮落地。

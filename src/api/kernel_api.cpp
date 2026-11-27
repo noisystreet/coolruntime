@@ -20,6 +20,25 @@ extern "C" coolError_t coolModuleLoadData(coolModule_t* module, const void* imag
     return coolSuccess;
 }
 
+extern "C" coolError_t coolModuleLoadDataEx(coolModule_t* module, const void* image,
+                                            unsigned int numOptions, coolJitOption* options,
+                                            void** optionValues) {
+    if (module == nullptr || image == nullptr) {
+        COOL_API_RETURN(coolErrorInvalidValue);
+    }
+    /*
+     * options / optionValues 必须成对：只给一个说明调用方搞错了。后端也做同样的校验，
+     * 这里先挡一次是为了在**没有可用设备**时也给出 InvalidValue，而不是 NO_DEVICE ——
+     * 参数错和没设备是两件事，报错要指向真正的原因。
+     */
+    if ((options == nullptr) != (optionValues == nullptr)) {
+        COOL_API_RETURN(coolErrorInvalidValue);
+    }
+    COOL_API_ENTER(moduleLoadDataEx);
+    COOL_API_GUARD(backend->moduleLoadDataEx(module, image, numOptions, options, optionValues));
+    return coolSuccess;
+}
+
 extern "C" coolError_t coolModuleLoadFromFile(coolModule_t* module, const char* path) {
     if (module == nullptr || path == nullptr) {
         COOL_API_RETURN(coolErrorInvalidValue);

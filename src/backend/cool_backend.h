@@ -60,6 +60,8 @@ typedef struct coolBackend {
     /* P5.4：把既有主机内存注册为页锁定。 */
     coolError_t (*memHostRegister)(void* p, size_t size, unsigned flags);
     coolError_t (*memHostUnregister)(void* p);
+    /* B.4：页锁定内存 → 设备地址（对应 cuMemHostGetDevicePointer）。 */
+    coolError_t (*hostGetDevicePointer)(void** dptr, void* p, unsigned flags);
     /* P6 R3：2D / pitch 内存族。pitch 与 width 的单位都是字节。 */
     coolError_t (*mallocPitch)(void** p, size_t* pitch, size_t width, size_t height);
     coolError_t (*memcpy2D)(void* dst, size_t dpitch, const void* src, size_t spitch, size_t width,
@@ -90,6 +92,9 @@ typedef struct coolBackend {
 
     /* 模块与内核 */
     coolError_t (*moduleLoadData)(coolModule_t* m, const void* image);
+    /* B.4：带 JIT 选项的载入（对应 cuModuleLoadDataEx）。 */
+    coolError_t (*moduleLoadDataEx)(coolModule_t* m, const void* image, unsigned int numOptions,
+                                    coolJitOption* options, void** optionValues);
     coolError_t (*moduleLoadFromFile)(coolModule_t* m, const char* path);
     coolError_t (*moduleGetFunction)(coolKernel_t* k, coolModule_t m, const char* name);
     coolError_t (*moduleUnload)(coolModule_t m);

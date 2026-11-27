@@ -585,6 +585,29 @@ coolError_t cudaMemHostUnregister(void* ptr) {
     return coolSuccess;
 }
 
+coolError_t cudaHostGetDevicePointer(void** dptr, void* ptr, unsigned int flags) {
+    if (dptr == nullptr || ptr == nullptr) {
+        return coolErrorInvalidValue;
+    }
+    *dptr = nullptr;
+    const coolError_t err = ensureContext();
+    if (err != coolSuccess) {
+        return err;
+    }
+    /*
+     * 不在主机侧判断「这块内存注册过没有」：分配注册表只覆盖本库分配/注册的地址，
+     * 而 cuMemHostGetDevicePointer 认的是**驱动**的记录（可能来自别处注册）。
+     * 以驱动为准 —— 未注册时它返回 CUDA_ERROR_INVALID_VALUE，映射成 InvalidValue。
+     */
+    CUdeviceptr devPtr = 0;
+    const CUresult res = cuMemHostGetDevicePointer(&devPtr, ptr, flags);
+    if (res != CUDA_SUCCESS) {
+        return resultToError(res);
+    }
+    *dptr = reinterpret_cast<void*>(static_cast<std::uintptr_t>(devPtr));
+    return coolSuccess;
+}
+
 coolError_t cudaMemGetInfo(size_t* freeBytes, size_t* totalBytes) {
     if (freeBytes == nullptr || totalBytes == nullptr) {
         return coolErrorInvalidValue;
@@ -999,6 +1022,36 @@ coolError_t cudaModuleLoadData(coolModule_t* module, const void* image) {
     return coolSuccess;
 }
 
+coolError_t cudaModuleLoadDataEx(coolModule_t* module, const void* image, unsigned int numOptions,
+                                 coolJitOption* options, void** optionValues) {
+    if (module == nullptr || image == nullptr) {
+        return coolErrorInvalidValue;
+    }
+    /* options / optionValues 必须成对出现：只给一个说明调用方搞错了，静默忽略会掩盖 bug。 */
+    if ((options == nullptr) != (optionValues == nullptr)) {
+        return coolErrorInvalidValue;
+    }
+    *module = nullptr;
+    const coolError_t err = ensureContext();
+    if (err != coolSuccess) {
+        return err;
+    }
+
+    CUmodule cuModule = nullptr;
+    /*
+     * coolJitOption 的数值与 CUjit_option 一一对应（见 cool_types.h），可直接转换；
+     * 未收录的选项也照传 —— 合法性由驱动判定，本层不做白名单（选项集合随 CUDA 版本增长）。
+     */
+    const CUresult res = cuModuleLoadDataEx(&cuModule, image, numOptions,
+                                            reinterpret_cast<CUjit_option*>(options), optionValues);
+    if (res != CUDA_SUCCESS) {
+        return resultToError(res);
+    }
+    handles().addModule(handleAddr(cuModule));
+    *module = reinterpret_cast<coolModule_t>(cuModule);
+    return coolSuccess;
+}
+
 coolError_t cudaModuleLoadFromFile(coolModule_t* module, const char* path) {
     if (module == nullptr || path == nullptr) {
         return coolErrorInvalidValue;
@@ -1189,6 +1242,7 @@ const coolBackend* cudaBackend() {
         cudaMemsetAsync,                               /* memsetAsync */
         cudaMemHostRegister,                           /* memHostRegister */
         cudaMemHostUnregister,                         /* memHostUnregister */
+        cudaHostGetDevicePointer,                      /* hostGetDevicePointer */
         cudaMallocPitch,                               /* mallocPitch */
         cudaMemcpy2D,                                  /* memcpy2D */
         cudaMemcpy2DAsync,                             /* memcpy2DAsync */
@@ -1208,6 +1262,7 @@ const coolBackend* cudaBackend() {
         cudaEventQuery,                                /* eventQuery */
         cudaEventElapsedTime,                          /* eventElapsedTime */
         cudaModuleLoadData,                            /* moduleLoadData */
+        cudaModuleLoadDataEx,                          /* moduleLoadDataEx */
         cudaModuleLoadFromFile,                        /* moduleLoadFromFile */
         cudaModuleGetFunction,                         /* moduleGetFunction */
         cudaModuleUnload,                              /* moduleUnload */

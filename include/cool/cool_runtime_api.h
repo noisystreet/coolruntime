@@ -223,6 +223,19 @@ coolError_t coolHostRegister(void* ptr, size_t size, unsigned int flags);
 coolError_t coolHostUnregister(void* ptr);
 
 /*
+ * 取页锁定主机内存对应的设备地址（对应 cuMemHostGetDevicePointer）。
+ *
+ * 只对 coolMallocHost 分配、或 coolHostRegister(..., coolHostRegisterMapped) 注册过的
+ * 内存有效；普通 malloc 的指针返回 coolErrorInvalidValue（由驱动判定，不做主机侧猜测）。
+ * 失败时 *devPtr 被置为 NULL（与本库其它后端函数一致，调用方不会拿到脏指针）。
+ * flags 目前只接受 0（与 cudart 一致，保留位）。
+ *
+ * 这条此前是**悬空语义**：coolHostRegisterMapped 标志一直存在，但没有配套的查询手段，
+ * 调用方拿了标志也无法真正用映射内存。
+ */
+coolError_t coolHostGetDevicePointer(void** devPtr, void* hostPtr, unsigned int flags);
+
+/*
  * 把主机数据拷入设备符号（对应 cudaMemcpyToSymbol）。
  *
  * symbol 为 coolSymbolDesc 的地址（见 cool_types.h）；src 为源数据，
@@ -313,6 +326,22 @@ coolError_t coolEventElapsedTime(float* ms, coolEvent_t start, coolEvent_t end);
 
 /* 从内存映像载入模块（PTX 文本或 cubin），驱动负责 JIT/加载。结果写入 *module。 */
 coolError_t coolModuleLoadData(coolModule_t* module, const void* image);
+
+/*
+ * 带 JIT 选项载入模块（对应 cuModuleLoadDataEx）。
+ *
+ * numOptions 是 options / optionValues 的长度；两者必须**同时为 NULL**（此时等价于
+ * coolModuleLoadData）或**同时非 NULL**，否则返回 coolErrorInvalidValue。
+ * optionValues 的元素按 coolJitOption 的语义解释：整数型选项（如
+ * coolJitOptimizationLevel）传 `(void*)(uintptr_t)value`，缓冲区型选项
+ * （如 coolJitInfoLogBuffer）传缓冲区地址。
+ *
+ * 与 coolModuleLoadData 的唯一区别是能在**载入期**指定 arch / optLevel / lineinfo ——
+ * TODO B.4 把它列为本批收益最高的一项，因为 coolModuleLoadData 此前完全不可控，
+ * 调优与排障只能靠改环境变量。
+ */
+coolError_t coolModuleLoadDataEx(coolModule_t* module, const void* image, unsigned int numOptions,
+                                 coolJitOption* options, void** optionValues);
 
 /* 从文件载入模块（对应 cuModuleLoad）。结果写入 *module。 */
 coolError_t coolModuleLoadFromFile(coolModule_t* module, const char* path);

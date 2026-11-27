@@ -203,16 +203,18 @@ libdevice `__nv_sinf` 的调用，需链接 `libdevice.10.bc`）
 | 缺口 | 对应 cudart | 现状与影响 |
 | --- | --- | --- |
 | `coolMemcpy3D` 族（含 `coolMalloc3D`） | `cudaMemcpy3D` / `cudaMalloc3D` | 2D / pitch 族已有（R3），3D 未做；体数据、多层图像拷贝写不出。R3 里记的「`coolMemcpy3D` 可选未做」就是这条 |
-| **`coolHostGetDevicePointer`** | `cudaHostGetDevicePointer` | **`coolHostRegisterMapped` 标志已存在，但没有配套查询** → 该标志当前等于不可用（[runtime-api-plan.md](runtime-api-plan.md) §8 早已点过）。要么补这个函数、要么把头里该标志标注为未支持，**现状是悬空** |
+| ~~**`coolHostGetDevicePointer`**~~ | `cudaHostGetDevicePointer` | ✅ **已完成（2026-11-27）**：消除 `coolHostRegisterMapped` 的悬空语义。只对 `coolMallocHost` 分配或 `Mapped` 注册的内存有效，以**驱动**为准判定（不在主机侧猜「注册过没有」），普通 `malloc` 指针返回 `InvalidValue` 且 `*devPtr` 置 NULL。单测 `test_host_ptr`：同块内存的主机写入 → 设备指针读回一致、未注册返回 InvalidValue、`Mapped` 注册后可用 |
 | `coolPointerGetAttributes` | `cudaPointerGetAttributes` | 后端内部有 `isDeviceMemory`，但未公开 → 用户无法判断某指针是设备内存 / 页锁定主机内存 / 普通主机内存 |
 | `coolStreamAddCallback`、`coolStreamWaitValue32` / `coolStreamWriteValue32` | 同名 cudart | R8：host 回调与设备侧轮询同步（底层 `cuStreamWaitValue32`）。驱动不支持时要返回 `coolErrorNotSupported`，这点必须写进头注释 |
-| `coolModuleLoadDataEx` | `cudaModuleLoadDataEx` | R9：能指定 `arch` / `optLevel` / `lineinfo`。**调试与调优成本最低的一项** —— `coolModuleLoadData` 现在完全不可控 |
+| ~~`coolModuleLoadDataEx`~~ | `cudaModuleLoadDataEx` | ✅ **已完成（2026-11-27）**：新增 `coolJitOption`（数值沿用 `CUjit_option`）+ 五参数接口，能在**载入期**指定 arch / optLevel / lineinfo。`options` 与 `optionValues` 必须成对，否则 `InvalidValue`；选项**直接透传**给驱动，不做白名单（集合随 CUDA 版本增长，硬编码会挡住新选项）。单测 `test_module_ex` 用「**非法选项必须被驱动拒绝**」证明选项真的转发下去了 —— 这条专抓「收了参数不生效」 |
 | `coolFuncSetCacheConfig` / `coolDeviceSetCacheConfig` | 同名 | 未见需求，优先级最低：先记着，不排期 |
 | `make_uint2` / `make_double2`·`4`；64 位 `__shfl_*`；`__shfl_*` 的 `width` 子段实参 | — | 设备内建**声明侧**缺口，见 A.3 / A.4 |
 | `atomicInc` / `atomicDec`、f16 算术与 `__half2`、精确档 `sinf`/`cosf`/…、`__cvta_generic_to_shared` | — | 设备内建缺口，见 A.1 / A.2 / A.4 与 [runtime-api-plan.md](runtime-api-plan.md) §R5–R7。~~`__byte_perm` / `__funnelshift_l·r`~~ 已于 2026-11-14 落地（声明在本头 `__COOLCC__` 段，hacc 侧映射到 `prmt.b32` / `shf.{l,r}.wrap.b32`） |
 
-**排序建议**：`coolModuleLoadDataEx`（调试收益、无依赖）≈ `coolHostGetDevicePointer`（消除悬空语义）
-> `coolMemcpy3D` > `coolPointerGetAttributes` > R8 流补遗 > cache config。
+**排序建议**（2026-11-27 更新）：**已完成** —— `coolModuleLoadDataEx`（调试收益、无依赖）与
+`coolHostGetDevicePointer`（消除悬空语义）。**剩余按序**：`coolMemcpy3D` 族（体数据 / 多层
+图像写不出）> `coolPointerGetAttributes`（指针种类无法判断，排障靠猜）> R8 流补遗
+（`coolStreamAddCallback` / `WaitValue32` / `WriteValue32`）> cache config（无需求，不排期）。
 
 **纪律**：本表只收「头文件里确实没有」的项；加新行前先 grep，别照抄 cudart 全表 ——
 大部分项（Managed / graph / texture / 多 GPU / peer / printf）是**明确 Non-Goal**，
