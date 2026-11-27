@@ -209,7 +209,7 @@ libdevice `__nv_sinf` 的调用，需链接 `libdevice.10.bc`）
 | ~~`coolModuleLoadDataEx`~~ | `cudaModuleLoadDataEx` | ✅ **已完成（2026-11-27）**：新增 `coolJitOption`（数值沿用 `CUjit_option`）+ 五参数接口，能在**载入期**指定 arch / optLevel / lineinfo。`options` 与 `optionValues` 必须成对，否则 `InvalidValue`；选项**直接透传**给驱动，不做白名单（集合随 CUDA 版本增长，硬编码会挡住新选项）。单测 `test_module_ex` 用「**非法选项必须被驱动拒绝**」证明选项真的转发下去了 —— 这条专抓「收了参数不生效」 |
 | `coolFuncSetCacheConfig` / `coolDeviceSetCacheConfig` | 同名 | 未见需求，优先级最低：先记着，不排期 |
 | `make_uint2` / `make_double2`·`4`；64 位 `__shfl_*`；`__shfl_*` 的 `width` 子段实参 | — | 设备内建**声明侧**缺口，见 A.3 / A.4 |
-| `atomicInc` / `atomicDec`、f16 算术与 `__half2`、精确档 `sinf`/`cosf`/…、`__cvta_generic_to_shared` | — | 设备内建缺口，见 A.1 / A.2 / A.4 与 [runtime-api-plan.md](runtime-api-plan.md) §R5–R7。~~`__byte_perm` / `__funnelshift_l·r`~~ 已于 2026-11-14 落地（声明在本头 `__COOLCC__` 段，hacc 侧映射到 `prmt.b32` / `shf.{l,r}.wrap.b32`） |
+| f16 算术与 `__half2`、精确档 `sinf`/`cosf`/…、`__cvta_generic_to_shared` | — | 设备内建缺口，见 A.2 / A.4 与 [runtime-api-plan.md](runtime-api-plan.md) §R5–R7。~~`atomicInc`/`atomicDec`~~ 已于 2026-11-26 落地；~~`__byte_perm` / `__funnelshift_l·r`~~ 于 2026-11-14；~~`cp.async`（`__pipeline_memcpy_async` / `__pipeline_commit` / `__pipeline_wait_prior`）~~ 于 2026-11-27 落地（`__COOLCC__` 段，hacc 侧 `cp.async.ca.shared.global.{4,8,16}` + 内联汇编 commit/wait）。`__cvta_generic_to_shared` **仍缺，但 cp.async 目前用不到它**（dst 直接吃 shared 指针） |
 
 **排序建议**（2026-11-27 更新）：**已完成** —— `coolModuleLoadDataEx`（调试收益、无依赖）与
 `coolHostGetDevicePointer`（消除悬空语义）。**剩余按序**：`coolMemcpy3D` 族（体数据 / 多层

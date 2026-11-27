@@ -337,6 +337,27 @@ unsigned int atomicXor(unsigned int* address, unsigned int val);
 unsigned int atomicInc(unsigned int* address, unsigned int val);
 unsigned int atomicDec(unsigned int* address, unsigned int val);
 
+/* cp.async（sm_80+）：全局 → shared 的**异步**拷贝，用于 double buffering。
+ *
+ * 语义与 CUDA 的 <cuda_pipeline.h> 一致：
+ *   __pipeline_memcpy_async(dst_shared, src_global, size) —— 发起一次异步拷贝；
+ *   __pipeline_commit()                                   —— 把已发起的拷贝归成一「组」；
+ *   __pipeline_wait_prior(n)                              —— 等到只剩 n 组未完成。
+ *
+ * **三条最容易踩的语义**（写在这里，避免按普通 memcpy 理解）：
+ *   1. **它是异步的**：`__pipeline_memcpy_async` 返回时数据还没到 shared，
+ *      必须 `commit` + `wait_prior(...)` 之后才能读那块 shared；
+ *   2. `size` 必须是**编译期常量 4 / 8 / 16**（PTX 的 cp.async 只认这三档）；
+ *      hacc 对非常量或其它值**明确报错**，不会静默降级成同步拷贝；
+ *   3. `wait_prior` 的实参同样必须是编译期常量（PTX 里是立即数）。
+ *
+ * 与 CUDA 的差异只有一处：这里 `size` 用 `unsigned int`（CUDA 是 `size_t`），
+ * 省掉一个 typedef 依赖；调用方写 16 这类字面量时无感。
+ */
+void __pipeline_memcpy_async(void* dst_shared, const void* src_global, unsigned int size);
+void __pipeline_commit();
+void __pipeline_wait_prior(unsigned int n);
+
 /* wmma（MMA / Tensor Core，C12）：由 hacc 映射到 llvm.nvvm.wmma.* intrinsic。
  *
  * ABI 是**出参**（fragment 指针由实现写入/读取），不是值返回：

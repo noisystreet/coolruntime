@@ -9,6 +9,21 @@ and this project uses semantic versioning when releases are created.
 
 ### Added
 
+- **`cp.async` 三条声明（sm_80+，供 double buffering）**：`__pipeline_memcpy_async` /
+  `__pipeline_commit` / `__pipeline_wait_prior`（2026-11-27）。
+
+  纯头文件新增（`__COOLCC__` 段，不带 `__device__`），映射在 hacc 侧：
+  `llvm.nvvm.cp.async.ca.shared.global.{4,8,16}` → 单条 `cp.async` 指令；而 `commit` / `wait`
+  的 intrinsic **不落指令**（会静默变成 `.extern .func` 外部调用），hacc 侧改走内联汇编。
+
+  三条语义写进了头注释：**异步**（必须 commit + wait 之后才能读那块 shared）、`size` 只支持
+  **4 / 8 / 16 且需编译期常量**、`wait_prior` 的实参同样是立即数。与 CUDA 的差异只有
+  `size` 用 `unsigned int`（CUDA 是 `size_t`），省掉一个 typedef 依赖。
+
+  仍**未提供** `__cvta_generic_to_shared`：cp.async 的 dst 直接吃 shared 指针即可
+  （hacc 会给它补 `addrspace(3)`），目前不需要；将来若出现「从 generic 指针取 shared 地址」
+  的需求再补。
+
 - **主机 API 两项补齐（B.4）：`coolHostGetDevicePointer` / `coolModuleLoadDataEx`**（2026-11-27）。
 
   `coolHostGetDevicePointer`（对应 `cuMemHostGetDevicePointer`）补的是**悬空语义**：
